@@ -77,6 +77,7 @@ function buildBank() {
 const isAdmin = () => me?.role === 'admin';
 const planActive = u => u && u.plan !== 'free' && u.planUntil > Date.now();
 const covers = (u, plan) => plan === 'free' || u?.role === 'admin' || (planActive(u) && (u.plan === 'all_access' || u.plan === plan));
+const adminOnly = fn => (...a) => isAdmin() ? fn(...a) : `<h1>${L('Khu vực dành cho quản trị viên', 'Administrators only')}</h1><p class="mut mt1" style="max-width:60ch">${L('Chỉ quản trị viên được nhập đề và tài liệu. Bạn vẫn thi, luyện và đọc tài liệu có sẵn như bình thường.', 'Only administrators can add papers and materials. You can still sit exams, practise and read what is available.')}</p><div class="row wrapx mt2"><button class="btn pri" data-a="go" data-v="mocks">${L('Xem đề thi', 'View exams')}</button>${me ? '' : `<button class="btn" data-a="login">${L('Đăng nhập', 'Sign in')}</button>`}</div>`;
 const canUse = q => covers(me, q.required_plan);
 const isPro = level => covers(me, CONFIG.levels[level].plan);
 const topics = level => DATA.topics[level];
@@ -122,9 +123,9 @@ function render() {
   document.documentElement.lang = lang;
   document.documentElement.classList.toggle('exam-on', page === 'exam');
   if (page === 'exam') return X.open();
-  const pages = { '': landing, pricing, learn, practice, mocks, dashboard, review, admin, formulas, library, read, cards, import: importPage, guide };
+  const pages = { '': landing, pricing, learn, practice, mocks, dashboard, review, admin, formulas, library, read, cards, import: adminOnly(importPage), guide: adminOnly(guide) };
   const fn = pages[page] || landing;
-  $('#app').innerHTML = shell(fn === landing ? landing() : `<main class="wrap">${fn(a, b)}</main>`, page === 'review' ? 'dashboard' : page === 'formulas' ? 'learn' : page === 'read' ? 'library' : page === 'import' || page === 'guide' ? 'mocks' : page) + foot() + `<button class="fab noprint" data-a="help">${ico('circle-help')}${L('Trợ giúp', 'Help')}</button>`;
+  $('#app').innerHTML = shell(fn === landing ? landing() : `<main class="wrap">${fn(a, b)}</main>`, page === 'review' ? 'dashboard' : page === 'formulas' ? 'learn' : page === 'read' ? 'library' : page === 'import' || page === 'guide' ? (isAdmin() ? 'admin' : 'mocks') : page) + foot() + `<button class="fab noprint" data-a="help">${ico('circle-help')}${L('Trợ giúp', 'Help')}</button>`;
   icons();
   if (key) $(key)?.focus({ preventScroll: true });
   if (page === 'read') Reader.mount(a);
@@ -133,8 +134,7 @@ function render() {
 /* ================= 5. TRANG CHỦ & BẢNG GIÁ ================= */
 const TOUR = () => [
   ['Mock', 'mocks', L('Phòng thi mô phỏng', 'Exam simulator'), L('Thi theo giờ chuẩn hoặc tự chọn thời gian. Xem đáp án sau khi nộp, hoặc ngay sau từng câu.', 'Use the standard time or set your own. See answers after submission or after each question.'), `<div class="row btw b"><span>Section 1</span><span class="num">02:14:32</span></div><div class="pbar mt1"><b style="width:38%"></b></div>${['4.16', '12.93', '13.76'].map((x, i) => `<div class="opt ${i === 1 ? 'sel' : ''}"><span class="k">${letter(i)}</span>${x}</div>`).join('')}`],
-  [L('Nhập đề', 'Import'), 'import', L('Đề PDF, Excel thành phòng thi', 'PDF or Excel becomes a mock'), L('Tải file lên, kiểm tra từng câu, rồi bấm vào thi. Không phải gõ lại.', 'Upload a file, check each question and start. No retyping.'), `<div class="row b">${ico('file-spreadsheet')}<span>de-thi-thu.xlsx</span></div>${['Câu 1: đủ đáp án', 'Câu 2: đủ đáp án'].map(x => `<p class="row mt2">${ico('check')}${x}</p>`).join('')}<p class="row mt2">${ico('triangle-alert')}Câu 3: chọn đáp án đúng</p>`],
-  [L('Sách và Note', 'Books and notes'), 'library', L('Tủ PDF đọc ngay trên web', 'PDF shelf, readable on site'), L('Tải giáo trình và note lên, đọc tiếp đúng trang đang dở và ghi chú theo trang.', 'Upload textbooks and notes, resume on the same page and annotate by page.'), `<div class="grid g2"><div class="cover sgk"><span>SGK</span><b>Fixed Income</b></div><div class="cover"><span>NOTE</span><b>Key Notes</b></div></div>`],
+  [L('Sách và Note', 'Books and notes'), 'library', L('Tủ PDF đọc ngay trên web', 'PDF shelf, readable on site'), L('Đọc note và công thức ngay trên web, mở lại đúng trang đang dở và ghi chú theo trang.', 'Read notes and formulas on site, resume on the same page and annotate by page.'), `<div class="grid g2"><div class="cover sgk"><span>SGK</span><b>Fixed Income</b></div><div class="cover"><span>NOTE</span><b>Key Notes</b></div></div>`],
   ['Flashcard', 'cards', L('Nhớ công thức', 'Remember formulas'), L('Lật thẻ theo Topic, đánh dấu thẻ đã nhớ và tự thêm thẻ của bạn.', 'Flip cards by Topic, mark what you know and add your own.'), `<div style="text-align:center;padding:26px 0"><p class="mut">Modified duration</p>${math('D_{mod}=\\frac{D_{mac}}{1+y/m}', true)}</div>`],
   [L('Kết quả', 'Results'), 'dashboard', L('Biết phải ôn gì', 'Know what to revise'), L('Điểm và tốc độ theo Topic, kèm nút luyện ngay phần yếu nhất.', 'Score and pace by Topic, with a one-click drill for the weakest.'), [['Ethics', 82, 'ok'], ['Equity', 61, 'warn'], ['Fixed Income', 43, 'bad']].map(([n, v, c]) => `<div style="margin-bottom:16px"><div class="row btw sm"><span>${n}</span><b>${v}%</b></div><div class="trk"><b class="c-${c}" style="width:${v}%"></b></div></div>`).join('') + `<p class="mut sm">${L('Số liệu minh họa.', 'Sample figures.')}</p>`]
 ];
@@ -200,7 +200,7 @@ function topicPage(level, id) {
   return `<button class="link" data-a="go" data-v="learn/${level}">← ${CONFIG.levels[level].name}</button><h1 class="mt1">${t.name}</h1><p class="mut mt1">${L('Trọng số đề thi', 'Exam weight')} ${t.weight[0]}–${t.weight[1]}%</p>
   <div class="grid split mt3"><div class="card"><h2>Key Notes</h2><ul class="mt2">${t.notes[lang].map(n => `<li style="padding:10px 0;border-top:1px solid var(--line)">${tex(n)}</li>`).join('')}</ul></div>
   <div class="card"><h2>${L('Luyện câu hỏi', 'Practice questions')}</h2><p class="mut mt1">${L(`Bạn mở được ${open}/${qs.length} câu.`, `You can access ${open} of ${qs.length} questions.`)}</p><button class="btn pri full mt2" data-a="drill" data-v="${level}/${id}">${L('Luyện Topic này', 'Practise this Topic')}</button></div></div>
-  <div class="card mt2"><div class="row wrapx btw"><h2>${L('Tài liệu PDF', 'PDF materials')}</h2><button class="btn s" data-a="upDoc" data-v="${level}/${id}">${ico('upload')}${L('Tải note lên', 'Upload note')}</button></div>${topicDocs(level, id)}</div><div class="card mt2"><h2 style="margin-bottom:12px">${L('Công thức', 'Formulas')}</h2>${t.free || isPro(level) || !t.formulas.length ? formulaRows(t) : lockBox(level, L('Công thức của Topic này thuộc gói Pro.', 'Formulas for this Topic are part of Pro.'))}</div>`;
+  <div class="card mt2"><div class="row wrapx btw"><h2>${L('Tài liệu PDF', 'PDF materials')}</h2>${isAdmin() ? `<button class="btn s" data-a="upDoc" data-v="${level}/${id}">${ico('upload')}${L('Tải note lên', 'Upload note')}</button>` : ''}</div>${topicDocs(level, id)}</div><div class="card mt2"><h2 style="margin-bottom:12px">${L('Công thức', 'Formulas')}</h2>${t.free || isPro(level) || !t.formulas.length ? formulaRows(t) : lockBox(level, L('Công thức của Topic này thuộc gói Pro.', 'Formulas for this Topic are part of Pro.'))}</div>`;
 }
 function formulas(level = 'cfa1') {
   if (!CONFIG.levels[level]) level = 'cfa1';
@@ -278,12 +278,12 @@ function examRow(m) {
     <span class="row" style="gap:6px"><button class="btn s ${ok ? 'pri' : ''}" data-a="mock" data-v="${m.k}">${ok ? L('Vào thi', 'Start') : ico('lock') + L('Mở khóa', 'Unlock')}</button>${m.e && m.e.owner === ownerId() ? `<button class="btn ic dan" data-a="exDel" data-v="${m.k}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(m.title)}">${ico('trash-2')}</button>` : ''}</span></div>`;
 }
 function mocks() {
-  const saved = X.saved(), l = allMocks().filter(m => m.level === ui.level), a = l.filter(m => !m.e), b = l.filter(m => m.e), src = ui.msrc;
+  const saved = X.saved(), l = allMocks().filter(m => m.level === ui.level), a = l.filter(m => !m.e), b = l.filter(m => m.e), more = isAdmin() || b.length, src = more ? ui.msrc : 'sys';
   const block = (t, list, empty) => `<h2 class="mt3">${t}</h2><div class="card list mt1">${list.map(examRow).join('') || empty}</div>`;
-  return `<div class="row wrapx btw"><div><h1>${L('Thi thử', 'Mock exams')}</h1><p class="mut mt1">${L('Mỗi đề gồm một hoặc hai phiên. Nộp xong, bạn xem lại được từng câu.', 'Each paper has one or two sessions. Review every question after submission.')}</p></div><button class="btn pri" data-a="go" data-v="import">${ico('upload')}${L('Tải đề PDF, Excel', 'Upload PDF or Excel')}</button></div>
+  return `<div class="row wrapx btw"><div><h1>${L('Thi thử', 'Mock exams')}</h1><p class="mut mt1">${L('Mỗi đề gồm một hoặc hai phiên. Nộp xong, bạn xem lại được từng câu.', 'Each paper has one or two sessions. Review every question after submission.')}</p></div>${isAdmin() ? `<button class="btn pri" data-a="go" data-v="import">${ico('upload')}${L('Tải đề PDF, Excel', 'Upload PDF or Excel')}</button>` : ''}</div>
   ${saved ? `<div class="note warn mt2 row wrapx btw"><span><b>${esc(saved.title)}</b> ${L('đang làm dở', 'is unfinished')}</span><span class="row"><button class="btn s dan" data-a="xDrop">${L('Bỏ bài', 'Discard')}</button><button class="btn s pri" data-a="go" data-v="exam">${L('Tiếp tục', 'Resume')}</button></span></div>` : ''}
-  <div class="row wrapx mt3" style="gap:10px 24px">${levelTabs()}<div class="row wrapx" style="gap:6px" role="group" aria-label="${L('Nguồn đề', 'Source')}">${[['all', L('Tất cả', 'All')], ['sys', L('Đề PassM', 'PassM papers')], ['up', L('Đề tải lên', 'Uploaded papers')]].map(([v, t]) => `<button class="btn s ${src === v ? 'on' : ''}" data-a="msrc" data-v="${v}" aria-pressed="${src === v}">${t}</button>`).join('')}</div></div>
-  ${src !== 'up' ? block(L('Đề PassM', 'PassM papers'), a, '') : ''}${src !== 'sys' ? block(L('Đề tải lên', 'Uploaded papers'), b, `<div style="padding:26px 20px"><p class="mut">${L('Chưa có đề nào. Tải một file PDF hoặc Excel để tạo đề đầu tiên.', 'No papers yet. Upload a PDF or Excel file to create one.')}</p></div>`) : ''}
+  <div class="row wrapx mt3" style="gap:10px 24px">${levelTabs()}${more ? `<div class="row wrapx" style="gap:6px" role="group" aria-label="${L('Nguồn đề', 'Source')}">${[['all', L('Tất cả', 'All')], ['sys', L('Đề PassM', 'PassM papers')], ['up', L('Đề bổ sung', 'Added papers')]].map(([v, t]) => `<button class="btn s ${src === v ? 'on' : ''}" data-a="msrc" data-v="${v}" aria-pressed="${src === v}">${t}</button>`).join('')}</div>` : ''}</div>
+  ${src !== 'up' ? block(L('Đề PassM', 'PassM papers'), a, '') : ''}${src !== 'sys' ? block(L('Đề bổ sung', 'Added papers'), b, `<div style="padding:26px 20px"><p class="mut">${L('Chưa có đề nào. Tải một file PDF hoặc Excel để tạo đề đầu tiên.', 'No papers yet. Upload a PDF or Excel file to create one.')}</p></div>`) : ''}
   <p class="mut sm mt2" style="max-width:70ch">${L('Đề PassM trộn từ ngân hàng demo còn nhỏ: Full Mock có nhiều câu tính toán cùng dạng với số liệu khác nhau, và Ethics chỉ ở mức tối thiểu 10%.', 'PassM papers draw on a small demo bank: the Full Mock has many calculation variants and Ethics sits at the 10% minimum.')}</p>`;
 }
 function startDlg(k) {
@@ -490,9 +490,12 @@ function review(id) {
 /* ================= 13. QUẢN TRỊ ================= */
 function admin(sub = 'questions') {
   if (!isAdmin()) return `<h1>${L('Bạn không có quyền xem trang này', 'You do not have access to this page')}</h1>`;
-  const tabs = [['questions', L('Câu hỏi', 'Questions')], ['users', L('Học viên', 'Users')], ['stats', L('Doanh thu và thống kê', 'Revenue and stats')]];
+  const tabs = [['questions', L('Câu hỏi', 'Questions')], ['upload', L('Nhập tài liệu', 'Uploads')], ['users', L('Học viên', 'Users')], ['stats', L('Doanh thu và thống kê', 'Revenue and stats')]];
   if (!tabs.some(t => t[0] === sub)) sub = 'questions';
-  return `<h1>${L('Quản trị', 'Admin')}</h1><div class="row wrapx mt2" style="gap:6px">${tabs.map(([k, n]) => `<button class="btn s ${sub === k ? 'on' : ''}" data-a="go" data-v="admin/${k}">${n}</button>`).join('')}</div><div class="mt3">${{ questions: aQuestions, users: aUsers, stats: aStats }[sub]()}</div>`;
+  return `<h1>${L('Quản trị', 'Admin')}</h1><div class="row wrapx mt2" style="gap:6px">${tabs.map(([k, n]) => `<button class="btn s ${sub === k ? 'on' : ''}" data-a="go" data-v="admin/${k}">${n}</button>`).join('')}</div><div class="mt3">${{ questions: aQuestions, upload: aUpload, users: aUsers, stats: aStats }[sub]()}</div>`;
+}
+function aUpload() {
+  return `<div class="grid g2">${[['import', 'file-spreadsheet', L('Đề thi', 'Exam papers'), L('Nhập đề PDF, Excel, CSV hoặc TXT vào phòng thi.', 'Add PDF, Excel, CSV or TXT papers to the exam room.'), L('Nhập đề thi', 'Add a paper'), L(`${db.exams.length} đề đã nhập`, `${db.exams.length} papers added`)], ['library', 'upload', L('Tài liệu', 'Materials'), L('Tải sách, note và công thức PDF vào tủ tài liệu.', 'Add PDF books, notes and formulas to the library.'), L('Tải tài liệu', 'Add materials'), L(`${db.docs.length} tài liệu đã tải`, `${db.docs.length} documents added`)]].map(([v, i, t, d, b, n]) => `<div class="card"><h2>${t}</h2><p class="mut mt1">${d}</p><p class="sm mt1">${n}</p><button class="btn pri mt2" data-a="go" data-v="${v}">${ico(i)}${b}</button></div>`).join('')}</div><p class="mut sm mt2" style="max-width:70ch">${L('Chỉ quản trị viên thấy mục này. Trong bản demo, file bạn nhập chỉ nằm trong trình duyệt này, học viên trên máy khác chưa thấy.', 'Only administrators see this. In the demo, files stay in this browser and are not visible on other devices.')}</p>`;
 }
 function aQuestions() {
   return `<div class="row wrapx"><button class="btn pri" data-a="qEdit">${ico('plus')}${L('Thêm câu hỏi', 'Add question')}</button><button class="btn" data-a="imp">${ico('upload')}${L('Nhập JSON/CSV', 'Import JSON/CSV')}</button><button class="btn" data-a="exp">${ico('download')}${L('Xuất JSON', 'Export JSON')}</button></div>

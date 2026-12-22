@@ -42,7 +42,7 @@ const mb = n => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 
 function bookCard(d) {
   const ok = docOpen(d), pg = db.lastPage[ownerId()]?.[d.id];
   return `<div class="card book"><button class="cover ${d.kind}" data-a="readDoc" data-v="${d.id}"><span>${KIND(d.kind)}, ${CONFIG.levels[d.level].name}</span><b>${esc(d.title)}</b></button><div style="padding:13px 15px" class="grow"><p class="sm">${d.topic ? topicOf(d.level, d.topic).name : L('Mọi Topic', 'All Topics')}</p><p class="mut sm">${esc(d.src || '')}${d.pages ? `, ${d.pages} ${L('trang', 'pages')}` : ''}${d.size ? `, ${mb(d.size)}` : ''}</p></div>
-  <div class="row btw" style="padding:0 15px 14px"><button class="btn s ${ok ? 'pri' : ''}" data-a="readDoc" data-v="${d.id}">${ok ? (pg > 1 ? L(`Đọc tiếp trang ${pg}`, `Resume page ${pg}`) : L('Đọc', 'Read')) : ico('lock') + L('Mở khóa', 'Unlock')}</button>${d.owner && d.owner === ownerId() ? `<span class="row" style="gap:6px"><button class="btn ic" data-a="docEdit" data-v="${d.id}" aria-label="${L('Sửa', 'Edit')} ${esc(d.title)}">${ico('pencil')}</button><button class="btn ic dan" data-a="delDoc" data-v="${d.id}" aria-label="${L('Xóa', 'Delete')} ${esc(d.title)}">${ico('trash-2')}</button></span>` : ''}</div>${d.kind === 'bank' && d.owner === ownerId() ? `<button class="btn s" style="margin:0 15px 14px" data-a="docQ" data-v="${d.id}">${ico('list-checks')}${L('Tách câu hỏi', 'Extract questions')}</button>` : ''}</div>`;
+  <div class="row btw" style="padding:0 15px 14px"><button class="btn s ${ok ? 'pri' : ''}" data-a="readDoc" data-v="${d.id}">${ok ? (pg > 1 ? L(`Đọc tiếp trang ${pg}`, `Resume page ${pg}`) : L('Đọc', 'Read')) : ico('lock') + L('Mở khóa', 'Unlock')}</button>${d.owner && d.owner === ownerId() ? `<span class="row" style="gap:6px">${isAdmin() ? `<button class="btn ic" data-a="docEdit" data-v="${d.id}" aria-label="${L('Sửa', 'Edit')} ${esc(d.title)}">${ico('pencil')}</button>` : ''}<button class="btn ic dan" data-a="delDoc" data-v="${d.id}" aria-label="${L('Xóa', 'Delete')} ${esc(d.title)}">${ico('trash-2')}</button></span>` : ''}</div>${d.kind === 'bank' && isAdmin() && d.owner === ownerId() ? `<button class="btn s" style="margin:0 15px 14px" data-a="docQ" data-v="${d.id}">${ico('list-checks')}${L('Tách câu hỏi', 'Extract questions')}</button>` : ''}</div>`;
 }
 let ST = []; // file đang chờ lưu: đã đoán môn và loại, người dùng sửa được
 const NAMES = { ethics: /ethic|gips|code of|dao duc/, quant: /quant|statistic|\bqm\b/, econ: /econom|\becon\b|kinh te/, fsa: /\bfsa\b|\bfra\b|financial (statement|reporting)|bao cao tai chinh/, corp: /corporate|issuer|\bcf\b/, equity: /equit|co phieu/, fixed: /fixed ?income|\bfi\b|bond|trai phieu/, deriv: /deriv|phai sinh/, alts: /alternative|\bai\b|\balts?\b/, pm: /portfolio|\bpm\b|behavio|danh muc/ };
@@ -53,6 +53,7 @@ function guessName(name, level) {
   return { topic: t.length === 1 ? t[0] : null, many: t.length > 1, kind };
 }
 async function stageFiles(files) {
+  if (!isAdmin()) return;
   const lv = ui.level, pre = ui.lt !== 'all' && ui.lt !== '' ? ui.lt : null, add = [...files].map(f => ({ f, level: lv, title: f.name.replace(/\.pdf$/i, ''), topic: '', kind: 'sgk', st: 'read' })); ST.push(...add); render();
   for (const x of add) {
     try {
@@ -73,19 +74,20 @@ function stageBox() {
 }
 function libGrid() {
   const lv = ui.level, k = plain(ui.lq.trim()), l = allDocs().filter(d => d.level === lv && (ui.lib === 'all' || d.kind === ui.lib) && (ui.lt === 'all' || (d.topic || '') === ui.lt) && (!k || plain(d.title).includes(k)));
-  if (!l.length) return `<div class="card"><p class="mut">${k ? L('Không có tài liệu nào khớp.', 'No matching documents.') : L('Mục này chưa có tài liệu. Thả file PDF vào ô phía trên để thêm.', 'Nothing here yet. Drop PDFs into the box above.')}</p></div>`;
+  if (!l.length) return `<div class="card"><p class="mut">${k ? L('Không có tài liệu nào khớp.', 'No matching documents.') : isAdmin() ? L('Mục này chưa có tài liệu. Thả file PDF vào ô phía trên để thêm.', 'Nothing here yet. Drop PDFs into the box above.') : L('Mục này chưa có tài liệu.', 'Nothing here yet.')}</p></div>`;
   const g = {}; for (const d of l) (g[d.topic || ''] ||= []).push(d);
   return ['', ...topics(lv).map(t => t.id)].filter(t => g[t]).map(t => `<h2 style="margin:0 0 12px">${t ? topicOf(lv, t).name : L('Dùng cho mọi môn', 'For all Topics')}</h2><div class="books" style="margin-bottom:28px">${g[t].map(bookCard).join('')}</div>`).join('');
 }
 function library() {
   const lv = ui.level, docs = allDocs().filter(d => d.level === lv), ts = topics(lv).filter(t => t.weight[1]), n = t => docs.filter(d => (d.topic || '') === t).length, have = ts.filter(t => n(t.id)).length, mine = db.docs.filter(d => d.owner === ownerId());
   return `<div class="row wrapx btw"><div><h1>${L('Tủ tài liệu', 'Library')}</h1><p class="mut mt1">${L(`Đã có tài liệu riêng cho ${have}/${ts.length} môn.`, `${have} of ${ts.length} Topics have their own materials.`)}</p></div>${levelTabs()}</div>
-  <label class="drop mt3">${ico('upload')}<span class="b" style="display:block">${L('Thả tài liệu PDF vào đây, hoặc bấm để chọn', 'Drop PDFs here, or click to choose')}</span><span class="mut sm">${ui.lt !== 'all' && ui.lt ? L(`File mới sẽ vào môn ${topicOf(lv, ui.lt).name}`, `New files go to ${topicOf(lv, ui.lt).name}`) : L('Nhiều file một lần, tối đa 200 MB mỗi file. Môn được đề xuất tự động.', 'Many files at once, up to 200 MB each. Topics are suggested.')}</span><input type="file" accept="application/pdf,.pdf" multiple data-c="docBulk"></label>
-  ${ST.length ? stageBox() : ''}
+  ${isAdmin() ? `<label class="drop mt3">${ico('upload')}<span class="b" style="display:block">${L('Thả tài liệu PDF vào đây, hoặc bấm để chọn', 'Drop PDFs here, or click to choose')}</span><span class="mut sm">${ui.lt !== 'all' && ui.lt ? L(`File mới sẽ vào môn ${topicOf(lv, ui.lt).name}`, `New files go to ${topicOf(lv, ui.lt).name}`) : L('Nhiều file một lần, tối đa 200 MB mỗi file. Môn được đề xuất tự động.', 'Many files at once, up to 200 MB each. Topics are suggested.')}</span><input type="file" accept="application/pdf,.pdf" multiple data-c="docBulk"></label>
+  ${ST.length ? stageBox() : ''}` : ''}
   <div class="packs mt3"><aside class="card"><label class="lab" for="lq">${L('Tìm tài liệu', 'Find a document')}</label><input id="lq" class="fld" type="search" value="${esc(ui.lq)}" data-i="lq" placeholder="${L('Tên tài liệu', 'Document title')}"><p class="lab mt2">${L('Môn', 'Topic')}</p><div class="side">${[['all', L('Tất cả', 'All'), docs.length], ['', L('Dùng cho mọi môn', 'For all Topics'), n('')], ...ts.map(t => [t.id, t.name, n(t.id)])].map(([v, t, c]) => `<button class="${ui.lt === v ? 'on' : ''} ${c ? '' : 'emp'}" data-a="lt" data-v="${v}" aria-pressed="${ui.lt === v}"><span>${t}</span><span class="num">${c}</span></button>`).join('')}</div></aside>
   <div><div class="row wrapx" style="gap:6px;margin-bottom:18px" role="group" aria-label="${L('Loại', 'Type')}">${[['all', L('Mọi loại', 'All types')], ...KINDS()].map(([v, t]) => `<button class="btn s ${ui.lib === v ? 'on' : ''}" data-a="libK" data-v="${v}" aria-pressed="${ui.lib === v}">${t}</button>`).join('')}</div><div id="libg">${libGrid()}</div></div></div>
-  <p class="mut sm mt2">${mine.length ? L(`Tài liệu của bạn: ${mine.length} file, ${mb(mine.reduce((s, d) => s + (d.size || 0), 0))}. `, `Yours: ${mine.length} files, ${mb(mine.reduce((s, d) => s + (d.size || 0), 0))}. `) : ''}${L('File chỉ lưu trong trình duyệt này. Hãy tải tài liệu bạn có quyền sử dụng.', 'Files stay in this browser. Upload only material you have the right to use.')}</p>`;
-}function topicDocs(level, id) {
+  ${isAdmin() ? `<p class="mut sm mt2">${mine.length ? L(`Tài liệu của bạn: ${mine.length} file, ${mb(mine.reduce((s, d) => s + (d.size || 0), 0))}. `, `Yours: ${mine.length} files, ${mb(mine.reduce((s, d) => s + (d.size || 0), 0))}. `) : ''}${L('File chỉ lưu trong trình duyệt này. Hãy tải tài liệu bạn có quyền sử dụng.', 'Files stay in this browser. Upload only material you have the right to use.')}</p>` : ''}`;
+}
+function topicDocs(level, id) {
   const l = allDocs().filter(d => d.level === level && (d.topic === id || !d.topic));
   return l.map(d => `<div class="row btw" style="padding:11px 0;border-top:1px solid var(--line);margin-top:10px"><span class="grow"><b style="overflow-wrap:anywhere">${esc(d.title)}</b> <span class="tag">${KIND(d.kind)}</span></span><button class="btn s" data-a="readDoc" data-v="${d.id}">${docOpen(d) ? L('Đọc', 'Read') : ico('lock') + L('Mở khóa', 'Unlock')}</button></div>`).join('');
 }
@@ -103,7 +105,7 @@ const Reader = {
       this.pdf?.destroy(); Object.assign(this, { d, pdf: null, z: 1, txt: [], hits: null, n: db.lastPage[ownerId()]?.[id] || 1 });
       try {
         let buf; if (d.url) { const r = await fetch(d.url); if (!r.ok) throw Error(L('Không tải được tài liệu.', 'Could not load the document.')); buf = await r.arrayBuffer(); }
-        else { const b = await Files.get(id); if (!b) throw Error(L('File không còn trong trình duyệt này. Hãy tải lên lại.', 'The file is no longer in this browser. Please upload it again.')); buf = await b.arrayBuffer(); }
+        else { const b = await Files.get(id); if (!b) throw Error(L('File không còn trong trình duyệt này.', 'The file is no longer in this browser.')); buf = await b.arrayBuffer(); }
         const pdf = await openPdf(buf); if (seq !== this.seq) return pdf.destroy(); this.pdf = pdf;
       } catch (e) { const p = $('#page'); if (p) p.innerHTML = `<p class="card">${esc(e.message)}</p>`; return; }
     }
@@ -196,4 +198,10 @@ for (const t of ['dragover', 'dragleave', 'drop']) addEventListener(t, e => { //
 });
 Object.assign(I, { stT(e) { ST[e.dataset.v].title = e.value; }, lq(e) { ui.lq = e.value; $('#libg').innerHTML = libGrid(); icons(); } });
 Object.assign(ui, { lt: 'all', lq: '' });
+/* Mọi thao tác nhập, sửa đề và tài liệu chỉ chạy khi đang là quản trị viên, kể cả khi bị gọi thẳng */
+for (const [o, names] of [
+  [A, 'docEdit docQ stDel stClear tplX tpl imBack imTp imOnly imMore imDrop imDel imAns imSrc imEdit whyEdit qEdit qDel imp exp'],
+  [S, 'stage docE impRead imEdit impSave imp q why'], [C, 'docBulk stP stK impPick imTopic imTwo impFile reTopic'], [I, 'stT imSet']
+]) for (const k of names.split(' ')) { const f = o[k]; o[k] = (...a) => isAdmin() ? f.apply(o, a) : toast(L('Chỉ quản trị viên được nhập và sửa đề, tài liệu.', 'Only administrators can add or edit papers and materials.')); }
+{ const out = A.logout; A.logout = () => { ST = []; out(); }; }
 boot();
