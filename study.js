@@ -51,7 +51,7 @@ function practice(sub) {
   if (P && P.owner !== ownerId()) P = null;
   if (sub === 'run' && P) return runPractice();
   const lv = ui.level, r = recall(lv), all = statsOf(lv, r), n = k => all.filter(p => p.st === k).length;
-  const head = `<div class="row wrapx btw"><div><h1>Practice Pack</h1><p class="mut mt1">${L('Luyện từng mảng kiến thức, có lời giải ngay sau mỗi câu.', 'Practise one area at a time, with a solution after every question.')}</p></div>${levelTabs()}</div>${P ? `<div class="note mt2 row wrapx btw"><span>${L('Phiên luyện đang dở', 'Unfinished session')}: <b>${esc(P.title)}</b>, ${L('câu', 'question')} ${P.idx + 1}/${P.items.length}</span><button class="btn s" data-a="go" data-v="practice/run">${L('Làm tiếp', 'Resume')}</button></div>` : ''}`;
+  const head = `<div class="row wrapx btw"><div><h1>Practice Pack</h1><p class="mut mt1">${L('Luyện từng mảng kiến thức, có lời giải ngay sau mỗi câu.', 'Practise one area at a time, with a solution after every question.')}</p></div>${levelTabs()}</div>${P ? `<div class="note mt2 row wrapx btw"><span>${L('Phiên luyện đang dở', 'Unfinished session')}: <b>${esc(sesName(P.title))}</b>, ${L('câu', 'question')} ${P.idx + 1}/${P.items.length}</span><button class="btn s" data-a="go" data-v="practice/run">${L('Làm tiếp', 'Resume')}</button></div>` : ''}`;
   const tabs = `<div class="tabs mt4">${[['', L('Theo môn thi', 'By exam Topic')], ['custom', L('Tự chọn câu', 'Build your own')]].map(([k, t]) => `<button class="${(sub || '') === k ? 'on' : ''}" data-a="go" data-v="practice${k ? '/' + k : ''}">${t}</button>`).join('')}</div>`;
   if (sub === 'custom') return head + tabs + customPractice();
   return `${head}${todayBox(lv, all, r)}${tabs}

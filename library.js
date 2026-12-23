@@ -129,7 +129,7 @@ function read(id) {
 /* ================= FLASHCARD ================= */
 const deck = (lv, t) => [...topicOf(lv, t).formulas.map(([n, f], i) => ({ id: `f-${lv}-${t}-${i}`, q: n, tex: f })), ...db.cards.filter(c => c.level === lv && c.topic === t && c.owner === ownerId())];
 function cards(lv, t) {
-  if (CONFIG.levels[lv] && t) return cardRun(lv, t);
+  if (levelOpen(lv) && t) return cardRun(lv, t);
   const known = new Set(db.known[ownerId()] || []), l = topics(ui.level).filter(x => x.weight[1]);
   return `<div class="row wrapx btw"><div><h1>Flashcard</h1><p class="mut mt1">${L('Mỗi Topic là một bộ thẻ công thức. Bạn tự thêm thẻ được.', 'Each Topic is a formula deck. Add your own cards too.')}</p></div><button class="btn pri" data-a="addCard">${ico('plus')}${L('Thêm thẻ', 'Add card')}</button></div><div class="mt3">${levelTabs()}</div>
   <div class="card list mt2">${l.map(x => { const d = deck(ui.level, x.id), n = d.filter(c => known.has(c.id)).length, ok = x.free || isPro(ui.level) || d.some(c => c.owner); return `<div class="row wrapx" style="padding:15px 20px"><span class="grow" style="min-width:190px"><b>${x.name}</b></span><span class="mut sm num">${d.length} ${L('thẻ', 'cards')}${n ? `, ${L('đã nhớ', 'known')} ${n}` : ''}</span><button class="btn s" data-a="deck" data-v="${ui.level}/${x.id}" ${d.length ? '' : 'disabled'}>${!d.length ? L('Chưa có thẻ', 'No cards') : ok ? L('Học', 'Study') : ico('lock') + L('Mở khóa', 'Unlock')}</button></div>`; }).join('')}</div>`;

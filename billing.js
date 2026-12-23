@@ -14,8 +14,8 @@ CONFIG.plans = {
   pro_cfa_l1: { name: 'Trọn bộ CFA Level I', levels: ['cfa1'], scope: [...FULL, 'years'], price: { 12: 299000 } },
   mock_cfa: { name: 'Đề PassM', single: true, levels: ['cfa1'], scope: ['mock'], price: { 12: 149000 } },
   bank_cfa: { name: 'Practice Pack', single: true, levels: ['cfa1'], scope: ['bank'], price: { 12: 199000 } },
-  pro_acca: { name: 'Pro ACCA AA', single: true, levels: ['aa'], scope: [...FULL, 'years'], price: { 12: 149000 } },
-  all_access: { name: 'CFA + ACCA', single: true, levels: ['cfa1', 'aa'], scope: [...FULL, 'years'], price: { 12: 399000 } },
+  pro_acca: { name: 'Pro ACCA AA', single: true, hide: true, levels: ['aa'], scope: [...FULL, 'years'], price: { 12: 149000 } },
+  all_access: { name: 'CFA + ACCA', single: true, hide: true, levels: ['cfa1', 'aa'], scope: [...FULL, 'years'], price: { 12: 399000 } },
   sprint_cfa: { name: 'CFA Sprint', hide: true, levels: ['cfa1'], scope: [...FULL, 'years'], price: { 1: 300000 } }
 };
 // Giá của các thời hạn đã ngừng bán, chỉ để cấp mã cho đơn tạo trước ngày đổi bảng giá
@@ -94,7 +94,7 @@ const nQ = (level, free) => bank.filter(q => q.level === level && !q.exam && q.t
 function planFeatures(id) {
   const c = nQ('cfa1'), a = nQ('aa');
   return {
-    free: [L(`${nQ('cfa1', true)} câu CFA và ${nQ('aa', true)} câu ACCA miễn phí`, `${nQ('cfa1', true)} CFA and ${nQ('aa', true)} ACCA questions free`), L('Một Mini-Mock 20 câu', 'One 20-question Mini-Mock'), L('Lịch sử và biểu đồ theo môn', 'History and Topic chart')],
+    free: [L(`${nQ('cfa1', true)} câu CFA miễn phí`, `${nQ('cfa1', true)} CFA questions free`), L('Một Mini-Mock 20 câu', 'One 20-question Mini-Mock'), L('Lịch sử và biểu đồ theo môn', 'History and Topic chart')],
     old_cfa: [L('Đề của ba năm 2023, 2024 và 2025', 'Papers from 2023, 2024 and 2025'), L('Lời giải từng câu, chấm điểm ngay', 'Full solutions and instant scoring'), L('Luyện lại câu trong đề theo từng môn', 'Practise the same questions by Topic')],
     y27_cfa: [L('Bộ đề riêng của năm 2027', 'The 2027 set'), L('Lời giải từng phương án, biết vì sao sai', 'A rationale for every option'), L('Luyện lại câu trong đề theo từng môn', 'Practise the same questions by Topic')],
     y26_cfa: [L('Bộ đề riêng của năm 2026', 'The 2026 set'), L('Biết ngay môn nào đang kéo điểm xuống', 'See which Topics cost you marks'), L('Kế hoạch 7 ngày dựng từ bài thi của bạn', 'A 7-day plan built from your results')],
@@ -112,19 +112,18 @@ function planCard(id) {
   return `<div class="card plan ${top ? 'top-plan' : ''}"><div class="row wrapx btw"><h3>${p.name}</h3>${own ? `<span class="tag ok">${L('Đang dùng', 'Active')}</span>` : top ? `<span class="tag blue">${L('Đầy đủ nhất', 'Most complete')}</span>` : !ok ? `<span class="tag warn">${L('Sắp mở bán', 'Coming soon')}</span>` : ''}</div>
     <p class="num price">${vnd(v)}</p><p class="mut sm">${m === 1 ? L('dùng trong 30 ngày', 'for 30 days') : L(`dùng ${m} tháng, khoảng ${vnd(Math.round(v / m / 1000) * 1000)} mỗi tháng`, `for ${m} months, about ${vnd(Math.round(v / m / 1000) * 1000)} a month`)}</p>
     ${save_ > 0 ? `<p class="sm b mt1" style="color:var(--okink)">${L(`Mua lẻ từng phần hết ${vnd(sum)}, tiết kiệm ${vnd(save_)}`, `${vnd(sum)} bought separately, save ${vnd(save_)}`)}</p>` : ''}
-    <ul class="mt2 sm">${p.sets && ok ? `<li>${ico('check')}<b>${L(`Đang có ${n} đề`, `${n} papers available`)}</b></li>` : ''}${planFeatures(id).map(x => `<li>${ico('check')}<span>${x}</span></li>`).join('')}</ul>
+    <ul class="mt2 sm">${p.sets && ok ? `<li>${ico('check')}<b>${(l => L(`Đang có ${l.length} đề, ${l.reduce((s, v) => s + v.have.length, 0)} phiên`, `${l.length} papers, ${l.reduce((s, v) => s + v.have.length, 0)} sessions`))(p.sets.flatMap(y => papersOf(PUB.exams.filter(e => e.level === 'cfa1' && !e.free && e.set === y))))}</b></li>` : ''}${planFeatures(id).map(x => `<li>${ico('check')}<span>${x}</span></li>`).join('')}</ul>
     ${ok ? `<button class="btn full ${top ? 'pri' : ''}" data-a="buy" data-v="${id}">${own ? L('Gia hạn', 'Extend') : L('Mua', 'Buy') + ' ' + p.name}</button>` : `<a class="btn full" href="https://www.facebook.com/passmedu/" target="_blank" rel="noopener">${L('Nhận tin khi mở bán', 'Get notified')}</a>`}</div>`;
 }
 function priceCards() {
   const ids = planIds().sort((a, b) => canSell(b) - canSell(a) || (CONFIG.plans[b].sets?.[0] || '') .localeCompare(CONFIG.plans[a].sets?.[0] || '')); // gói mua được đứng trước, năm mới đứng trước
   return `<div class="plans mt3">${ids.filter(k => !CONFIG.plans[k].single).map(planCard).join('')}</div>
-  <h3 class="mt4" style="font-size:1.1rem">${L('Chỉ cần một phần, hoặc học thêm ACCA', 'Only need one part, or adding ACCA')}</h3><div class="plans mt2">${ids.filter(k => CONFIG.plans[k].single).map(planCard).join('')}</div>
+  <h3 class="mt4" style="font-size:1.1rem">${L('Chỉ cần một phần', 'Only need one part')}</h3><div class="plans mt2">${ids.filter(k => CONFIG.plans[k].single).map(planCard).join('')}</div>
   <div class="note mt3 row wrapx btw"><span>${L('Chưa muốn mua?', 'Not ready to buy?')} ${planFeatures('free').slice(0, 2).join('. ')}.</span><button class="btn s" data-a="buy" data-v="free">${L('Học miễn phí', 'Start free')}</button></div>`;
 }
 function compareTable() {
   const ids = ['free', ...planIds()], sc = (id, x) => id !== 'free' && CONFIG.plans[id].scope.includes(x), y = `<span class="yes">${ico('check')}<span class="sr">${L('Có', 'Yes')}</span></span>`, n = `<span class="mut">–<span class="sr">${L('Không', 'No')}</span></span>`;
   const rows = [
-    [L('Chương trình', 'Programme'), id => (id === 'free' ? 'CFA, ACCA' : CONFIG.plans[id].levels.map(l => (l === 'cfa1' ? 'CFA' : 'ACCA')).join(', '))],
     [L('Ngân hàng câu hỏi', 'Question bank'), id => (id === 'free' ? L('Câu miễn phí', 'Free ones') : sc(id, 'bank') ? L('Toàn bộ', 'All') : L('Câu miễn phí', 'Free ones'))],
     [L('Đề theo năm', 'Yearly papers'), id => (id === 'free' ? n : sc(id, 'years') ? L('Tất cả', 'All') : CONFIG.plans[id].sets ? (CONFIG.plans[id].sets.length > 1 ? '2023–2025' : CONFIG.plans[id].sets[0]) : n)],
     [L('Đề PassM', 'PassM papers'), id => (sc(id, 'mock') ? L('Tất cả', 'All') : 'Mini-Mock')],
@@ -142,23 +141,45 @@ const payFaq = () => [
   [L('Dùng trên máy khác được không?', 'Can I use another device?'), L('Được. Tạo tài khoản bằng đúng email đã mua trên máy đó rồi nhập lại mã kích hoạt. Kết quả làm bài thì chưa đồng bộ giữa các máy.', 'Yes. Register with the same email on that device and enter the activation code again. Results do not sync between devices yet.')],
   ...(SITE.refundDays > 0 ? [[L('Có hoàn tiền không?', 'Are refunds available?'), L(`Có, trong ${SITE.refundDays} ngày kể từ khi thanh toán nếu bạn chưa dùng nội dung Pro. Hãy liên hệ PassM Edu kèm mã đơn.`, `Yes, within ${SITE.refundDays} days of payment if you have not used Pro content. Contact us with the order code.`)]] : [])
 ];
+// Ba cấp CFA. Level II và III chưa có câu hỏi nên chỉ giới thiệu, không ghi giá và không có nút mua.
+ui.pl = 1;
+const PRICE_LEVELS = () => [
+  { n: 1, name: 'CFA Level I', d: L('Trắc nghiệm ba phương án, 180 câu', '180 three-option questions') },
+  { n: 2, name: 'CFA Level II', d: L('Item set: trả lời theo tình huống', 'Item sets based on vignettes'), plans: [
+    [L('Trọn bộ CFA Level II', 'Full CFA Level II'), [L('Toàn bộ nội dung Level II trong một gói', 'All Level II content in one pack'), L('Đề mới đăng tự vào gói', 'New papers added automatically')], true],
+    [L('Đề Level II', 'Level II papers'), [L('Đề hai phiên theo dạng item set', 'Two-session papers in item-set format'), L('Lời giải từng phương án', 'A rationale for every option')]],
+    ['Practice Pack', [L('Luyện từng tình huống theo môn', 'Vignettes grouped by Topic'), L('Sổ lỗi sai và lịch ôn lại', 'Mistake log and review schedule')]]] },
+  { n: 3, name: 'CFA Level III', d: L('Tự luận kết hợp item set', 'Constructed response and item sets'), plans: [
+    [L('Trọn bộ CFA Level III', 'Full CFA Level III'), [L('Toàn bộ nội dung Level III trong một gói', 'All Level III content in one pack'), L('Đề mới đăng tự vào gói', 'New papers added automatically')], true],
+    [L('Đề Level III', 'Level III papers'), [L('Đề hai phiên, có câu tự luận', 'Two-session papers with written answers'), L('Đáp án mẫu để tự chấm', 'Model answers for self-marking')]],
+    ['Practice Pack', [L('Luyện câu tự luận và item set theo môn', 'Written answers and item sets by Topic'), L('Sổ lỗi sai và lịch ôn lại', 'Mistake log and review schedule')]]] }
+];
+function levelPrices(x) {
+  return `<div class="note mt3">${L(`PassM Edu đang chuẩn bị nội dung ${x.name}. Gói sẽ mở bán khi có đề, lúc đó giá mới được công bố.`, `${x.name} content is in preparation. Plans go on sale, with prices, once papers are ready.`)}</div>
+  <div class="plans three mt2">${x.plans.map(([n, f, top]) => `<div class="card plan ${top ? 'top-plan' : ''}"><div class="row wrapx btw"><h3>${n}</h3><span class="tag warn">${L('Sắp mở bán', 'Coming soon')}</span></div><p class="mut mt1">${L('Chưa công bố giá', 'Price to be announced')}</p><ul class="mt2 sm">${f.map(t => `<li>${ico('check')}<span>${t}</span></li>`).join('')}</ul><a class="btn full" href="https://www.facebook.com/passmedu/" target="_blank" rel="noopener">${L('Nhận tin khi mở bán', 'Get notified')}</a></div>`).join('')}</div>
+  <div class="note mt3 row wrapx btw"><span>${L('Đang học Level I?', 'Studying Level I?')}</span><button class="btn s" data-a="priceLv" data-v="1">${L('Xem gói CFA Level I', 'See CFA Level I plans')}</button></div>`;
+}
 function pricing() {
-  return `<div class="row wrapx btw"><div><h1>${L('Mua một lần, luyện trọn 12 tháng', 'Pay once, practise for 12 months')}</h1><p class="mut mt1">${live() ? L('Chọn đúng phần bạn cần. Không tự gia hạn, không phí phát sinh.', 'Choose the part you need. No auto-renewal, no extra fees.') : L('Chưa mở bán: giá để tham khảo, gói demo mở miễn phí.', 'Not on sale yet: prices are indicative and demo plans are free.')}</p></div>${monthPick()}</div>${priceCards()}
-  <h2 class="mt4">${L('So sánh quyền lợi', 'Compare plans')}</h2>${compareTable()}
+  const all = PRICE_LEVELS(), x = all.find(v => v.n === ui.pl) || all[0], from = Math.min(...planIds().filter(canSell).map(k => priceOf(k, 12)));
+  return `<div class="row wrapx btw"><div><h1>${L('Bảng giá', 'Pricing')}</h1><p class="mut mt1">${live() ? L('Mua một lần, luyện 12 tháng. Không tự gia hạn, không phí phát sinh.', 'Pay once, practise for 12 months. No auto-renewal, no extra fees.') : L('Chưa mở bán: giá để tham khảo, gói demo mở miễn phí.', 'Not on sale yet: prices are indicative and demo plans are free.')}</p></div>${monthPick()}</div>
+  <div class="plv mt3" role="group" aria-label="${L('Chọn cấp độ', 'Choose a level')}">${all.map(v => `<button class="yc ${v === x ? 'on' : ''}" data-a="priceLv" data-v="${v.n}" aria-pressed="${v === x}"><span class="row btw wrapx" style="gap:4px 10px"><span class="yn">${v.name}</span><span class="tag ${v.plans ? 'warn' : 'ok'}">${v.plans ? L('Sắp mở bán', 'Coming soon') : L('Đang mở bán', 'On sale')}</span></span><span class="sm mut">${v.d}</span><span class="b num">${v.plans ? L('Chưa công bố giá', 'Price to be announced') : L(`Từ ${vnd(from)}`, `From ${vnd(from)}`)}</span></button>`).join('')}</div>
+  ${x.plans ? levelPrices(x) : `${priceCards()}
+  <h2 class="mt4">${L('So sánh quyền lợi', 'Compare plans')}</h2>${compareTable()}`}
   <div class="row wrapx mt3"><button class="btn" data-a="go" data-v="activate">${ico('key-round')}${L('Tôi đã có mã kích hoạt', 'I have an activation code')}</button></div>
   <h2 class="mt4" style="margin-bottom:12px">${L('Hỏi về thanh toán', 'Payment questions')}</h2>${payFaq().map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}`;
 }
-
+A.priceLv = v => { ui.pl = +v; render(); };
 /* ---------- 6. Đặt mua ---------- */
 ui.co = { code: '', off: 0, why: '' };
 function upgrade(plan, why) {
-  if (!canSell(plan)) plan = CONFIG.plans[plan]?.levels[0] === 'aa' ? 'pro_acca' : 'pro_cfa_l1';
+  if (CONFIG.plans[plan] && !CONFIG.plans[plan].levels.every(l => LEVELS_ON.includes(l))) return toast(L('Phần này đang tạm ngừng bán.', 'This part is not on sale at the moment.'));
+  if (!canSell(plan)) plan = 'pro_cfa_l1';
   if (isAdmin()) return toast(L('Tài khoản quản trị đã xem được mọi nội dung.', 'Admins already have full access.'));
   needLogin(() => { ui.co.why = why || ''; closeModal(); go('checkout/' + plan); });
 }
 const signFirst = () => `<h1>${L('Hãy đăng nhập trước', 'Please sign in first')}</h1><p class="mut mt1">${L('Đơn hàng và gói học gắn với email của bạn.', 'Orders and plans are tied to your email.')}</p><button class="btn pri mt2" data-a="loginHere">${L('Đăng nhập', 'Sign in')}</button>`;
 function checkout(plan) {
-  if (!canSell(plan)) plan = 'pro_cfa_l1';
+  if (!canSell(plan) || !CONFIG.plans[plan].levels.every(l => LEVELS_ON.includes(l))) plan = 'pro_cfa_l1';
   if (!me) return signFirst();
   const p = CONFIG.plans[plan], m = termOf(plan, ui.months), base = priceOf(plan, m), total = finalPrice(plan, m, ui.co.off), terms = Object.keys(p.price).map(Number);
   return `<h1>${L('Đặt mua gói', 'Order a plan')}</h1>${ui.co.why ? `<p class="mut mt1">${ui.co.why}</p>` : ''}<div class="grid split mt3"><div class="stack">
