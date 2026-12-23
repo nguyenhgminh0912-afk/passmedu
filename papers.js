@@ -4,7 +4,7 @@
    2. Đề trả phí được mã hóa AES-GCM. Khóa của từng phần suy ra từ file khóa riêng, không nằm trên web.
    3. Mã kích hoạt của học viên mang theo khóa của đúng những phần đã mua. */
 
-const YEARS = ['2026', '2025', '2024', '2023', '2027'];
+const YEARS = ['2027', '2026', '2025', '2024', '2023'];
 const setName = s => (YEARS.includes(s) ? L(`Đề ${s}`, `${s} papers`) : L('Đề bổ sung', 'Extra papers'));
 const setId = e => (YEARS.includes(e.set) ? e.set : 'extra');
 const setScope = e => (YEARS.includes(e.set) ? 'y' + e.set : 'mock');
@@ -78,14 +78,52 @@ ui.pub = {};
 const pubOn = e => ui.pub[e.id] ?? (e.pub || PUB.exams.some(x => x.id === e.id) || e.shared);
 const pubList = () => [...db.exams.filter(e => e.owner === ownerId()), ...PUB.exams.filter(e => !db.exams.some(x => x.id === e.id))];
 const noSol = e => e.pub ? 0 : e.sessions.flatMap(s => s.ids).filter(id => { const q = db.custom[id]; return q && !LO(q.explanation) && !q.options.some(o => LO(o.why)); }).length;
+/* Mỗi năm một khu: ô tải lên riêng, danh sách đề riêng. File thả vào khu nào thì đề thuộc khu đó. */
+const YQ = { list: [], busy: null, err: [] }; // hàng chờ đọc file
+ui.yr = 'all';
+const SES_RE = /[ _-]*(?:session|ses|phiên|phien|(?<=[ _\-\d])s)[ _-]*([12])(?!\d)/i;
+function pairFiles(files) { // hai file cùng tên, chỉ khác Session 1 và Session 2, là một đề hai phiên
+  const out = [], half = new Map();
+  for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
+    const n = f.name.normalize('NFC'), m = n.match(SES_RE), key = m && n.replace(SES_RE, '').replace(/\.[^.]+$/, '').toLowerCase(), first = m && half.get(key);
+    if (first && m[1] === '2' && first.files.length === 1) { first.files.push(f); first.name = first.files[0].name.normalize('NFC').replace(SES_RE, ''); continue; }
+    const j = { files: [f], name: n }; if (m && m[1] === '1') half.set(key, j); out.push(j);
+  }
+  return out;
+}
+async function yrNext() { // đọc file kế tiếp trong hàng chờ rồi mở trang kiểm tra
+  if (YQ.busy) return; const j = YQ.list.shift(); if (!j) return go('admin/publish');
+  YQ.busy = j; go('admin/publish');
+  const st = t => { const e = $('#yr-st'); if (e) e.textContent = `${j.name}: ${t}`; };
+  try {
+    const r = j.files.length === 2 ? await readTwo(j.files, j.level, st) : await readAny(j.files[0], j.level, st);
+    finish(r, j.level, j.files[0], j.name);
+    const y = j.name.match(/20(?:2[3-7])/)?.[0];
+    Object.assign(IM, { set: j.set, yr: true, mis: y && y !== j.set ? y : '' }); ui.level = j.level;
+  } catch (e) { console.warn(e); YQ.err.push(`${j.name}: ${e.message}`); YQ.busy = null; return yrNext(); }
+  YQ.busy = null; go('import'); scrollTo(0, 0);
+}
+const paperRow = e => {
+  const c = e.sessions.reduce((s, x) => s + x.ids.length, 0), p = PUB.exams.some(x => x.id === e.id);
+  return `<div class="row wrapx btw" style="padding:14px 18px"><label class="row grow" style="min-width:220px"><input type="checkbox" data-c="pubOn" data-v="${esc(e.id)}" ${pubOn(e) ? 'checked' : ''} style="width:20px;height:20px;flex:none"><span><b style="overflow-wrap:anywhere">${esc(e.name)}</b><span class="mut sm" style="display:block">${c} ${L('câu', 'questions')}, ${e.sessions.length} ${L('phiên', e.sessions.length > 1 ? 'sessions' : 'session')}, ${p ? L('đang có trên website', 'on the website') : L('chưa đăng', 'not published')}${noSol(e) ? `, <b style="color:var(--warnink)">${noSol(e)} ${L('câu thiếu lời giải', 'without a solution')}</b>` : ''}</span></span></label>
+    ${e.pub ? `<span class="mut sm">${e.free ? L('Miễn phí', 'Free') : L('Trả phí', 'Paid')}</span>` : `<span class="row wrapx" style="gap:8px"><select class="fld" style="width:auto" data-c="pubSet" data-v="${esc(e.id)}" aria-label="${L('Chuyển sang phần khác', 'Move to another set')}">${setOpts(e.set)}</select><select class="fld" style="width:auto" data-c="pubFree" data-v="${esc(e.id)}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['', L('Học viên đã mua', 'Buyers')], ['1', L('Miễn phí', 'Free')]], e.free ? '1' : '')}</select><button class="btn ic dan" data-a="exDel" data-v="${esc(e.id)}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(e.name)}">${ico('trash-2')}</button></span>`}</div>`;
+};
+function yearBlock(s, l) {
+  const v = s || 'extra', on = l.filter(e => PUB.exams.some(x => x.id === e.id)).length, plan = CONFIG.plans[paperPlan({ level: ui.level, set: s })]?.name;
+  return `<section class="card list yr mt2" id="yr-${v}" aria-labelledby="yr-h-${v}"><div class="yr-h"><div class="grow"><h2 id="yr-h-${v}">${setName(s)}</h2><p class="mut sm mt1">${l.length ? L(`${l.length} đề, ${on} đang có trên website.`, `${l.length} papers, ${on} on the website.`) : L('Chưa có đề.', 'No papers yet.')} ${plan ? L(`Mở bằng gói ${plan}.`, `Unlocked by ${plan}.`) : ''}</p><button class="link sm" data-a="yrKey" data-v="${s}">${L('Đáp án nằm ở file riêng', 'Answers are in a separate file')}</button></div>
+    <label class="drop yr-d">${ico('upload')}<span class="b" style="display:block">${L(`Tải đề lên ${setName(s)}`, `Upload to ${setName(s)}`)}</span><span class="mut sm">${L('Kéo thả hoặc bấm để chọn, được nhiều file', 'Drop or click to choose, several at once')}</span><input type="file" multiple accept=".pdf,.xlsx,.xls,.xlsm,.csv,.txt" data-c="yrPick" data-v="${s}"></label></div>${l.map(paperRow).join('')}</section>`;
+}
 function aPublish() {
   if (!SITE.publicKey) return aBilling();
   if (!KEYPAIR) return keyBox();
-  const l = pubList(), n = l.filter(pubOn).length;
-  return `<div class="card"><h2>${L('Đăng đề lên website', 'Publish papers')}</h2><p class="mut mt1" style="max-width:70ch">${L('Đề bạn nhập chỉ nằm trên máy này cho tới khi được đăng. Chọn đề, chọn phần, tải papers.json rồi đưa file đó lên GitHub.', 'Imported papers stay on this device until published. Choose papers and sets, download papers.json, then upload it to GitHub.')}</p>
-    <div class="row wrapx mt2"><button class="btn" data-a="go" data-v="import">${ico('upload')}${L('Nhập đề mới', 'Import a paper')}</button><button class="btn pri" data-a="pubSave" ${l.length ? '' : 'disabled'}>${ico('download')}${L(`Tải papers.json (${n} đề)`, `Download papers.json (${n})`)}</button><a class="btn" target="_blank" rel="noopener" href="https://github.com/nguyenhgminh0912-afk/passmedu/upload/main">${L('Mở trang tải lên GitHub', 'Open GitHub upload')}</a></div></div>
-  <div class="card list mt2">${l.map(e => { const c = e.sessions.reduce((s, x) => s + x.ids.length, 0), p = PUB.exams.some(x => x.id === e.id); return `<div class="row wrapx btw" style="padding:14px 18px"><label class="row grow" style="min-width:220px"><input type="checkbox" data-c="pubOn" data-v="${esc(e.id)}" ${pubOn(e) ? 'checked' : ''} style="width:20px;height:20px;flex:none"><span><b style="overflow-wrap:anywhere">${esc(e.name)}</b><span class="mut sm" style="display:block">${CONFIG.levels[e.level].name}, ${c} ${L('câu', 'questions')}, ${p ? L('đang có trên website', 'on the website') : L('chưa đăng', 'not published')}${noSol(e) ? `, <b style="color:var(--warnink)">${noSol(e)} ${L('câu thiếu lời giải', 'without a solution')}</b>` : ''}</span></span></label>
-    ${e.pub ? `<span class="mut sm">${setName(e.set)}, ${e.free ? L('miễn phí', 'free') : L('trả phí', 'paid')}</span>` : `<span class="row wrapx" style="gap:8px"><select class="fld" style="width:auto" data-c="pubSet" data-v="${esc(e.id)}" aria-label="${L('Phần đề', 'Set')}">${setOpts(e.set)}</select><select class="fld" style="width:auto" data-c="pubFree" data-v="${esc(e.id)}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['', L('Học viên đã mua', 'Buyers')], ['1', L('Miễn phí', 'Free')]], e.free ? '1' : '')}</select><button class="btn ic dan" data-a="exDel" data-v="${esc(e.id)}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(e.name)}">${ico('trash-2')}</button></span>`}</div>`; }).join('') || `<p class="mut" style="padding:22px 18px">${L('Chưa có đề nào. Bấm Nhập đề mới để bắt đầu.', 'No papers yet. Import one to begin.')}</p>`}</div>`;
+  const all = pubList(), n = all.filter(pubOn).length, off = all.filter(e => PUB.exams.some(x => x.id === e.id) && !pubOn(e)).length, mine = all.filter(e => e.level === ui.level), of = s => mine.filter(e => (YEARS.includes(e.set) ? e.set : '') === s), sets = [...YEARS, ''], wait = YQ.list.length + (IM ? 1 : 0);
+  return `<div class="card"><h2>${L('Đăng đề lên website', 'Publish papers')}</h2><ol class="mut mt1 yr-ol"><li>${L('Thả file vào đúng năm bên dưới, kiểm tra câu hỏi rồi lưu.', 'Drop files into the right year below, check the questions and save.')}</li><li>${L('Tải papers.json. File này gồm mọi đề đang tick, cả đề cũ và cả hai chương trình.', 'Download papers.json. It holds every ticked paper, old and new, in both programmes.')}</li><li>${L('Mở GitHub, thả papers.json vào và bấm Commit changes.', 'Open GitHub, drop papers.json in and click Commit changes.')}</li></ol>
+    <div class="row wrapx mt2"><button class="btn pri" data-a="pubSave" ${all.length ? '' : 'disabled'}>${ico('download')}${L(`Tải papers.json (${n} đề)`, `Download papers.json (${n})`)}</button><a class="btn" target="_blank" rel="noopener" href="https://github.com/nguyenhgminh0912-afk/passmedu/upload/main">${L('Mở trang tải lên GitHub', 'Open GitHub upload')}</a></div>
+    ${off ? `<p class="note warn mt2">${L(`${off} đề đang có trên website sẽ bị gỡ xuống vì bạn đã bỏ tick.`, `${off} live papers will be removed because they are unticked.`)}</p>` : ''}</div>
+  ${YQ.busy ? `<p class="note mt2" role="status"><b>${L('Đang đọc file.', 'Reading.')}</b> <span id="yr-st" style="overflow-wrap:anywhere">${esc(YQ.busy.name)}</span></p>` : wait ? `<div class="note warn mt2 row wrapx btw"><span>${L(`Còn ${wait} đề đang chờ bạn kiểm tra.`, `${wait} papers are waiting for your check.`)}</span><button class="btn s pri" data-a="yrGo">${L('Kiểm tra tiếp', 'Continue')}</button></div>` : ''}
+  ${YQ.err.length ? `<div class="note bad mt2"><b>${L('Không đọc được:', 'Could not read:')}</b>${YQ.err.map(x => `<p class="sm mt1" style="overflow-wrap:anywhere">${esc(x)}</p>`).join('')}<button class="btn s mt2" data-a="yrErr">${L('Đóng', 'Dismiss')}</button></div>` : ''}
+  <div class="row wrapx mt3" style="gap:10px 24px">${levelTabs()}<div class="row wrapx" style="gap:6px" role="group" aria-label="${L('Phần đề', 'Set')}">${[['all', L('Tất cả', 'All'), mine.length], ...sets.map(s => [s || 'extra', setName(s), of(s).length])].map(([v, t, c]) => `<button class="btn s ${ui.yr === v ? 'on' : ''}" data-a="yrTab" data-v="${v}" aria-pressed="${ui.yr === v}">${t} (${c})</button>`).join('')}</div></div>
+  ${sets.filter(s => ui.yr === 'all' || ui.yr === (s || 'extra')).map(s => yearBlock(s, of(s))).join('')}`;
 }
 async function buildPapers() {
   const exams = [];
@@ -100,9 +138,17 @@ async function buildPapers() {
   return { v: 1, exams };
 }
 Object.assign(A, {
+  yrTab(v) { ui.yr = v; render(); }, yrErr() { YQ.err = []; render(); },
+  yrGo() { if (isAdmin()) IM ? go('import') : yrNext(); },
+  yrKey(v) { if (!isAdmin()) return; if (IM) return toast(L('Hãy kiểm tra xong đề đang chờ trước.', 'Finish checking the waiting paper first.')); ui.impSet = v; go('import'); },
   async pubSave() { if (!isAdmin() || !KEYPAIR) return; const p = await buildPapers(); download('papers.json', JSON.stringify(p), 'application/json'); toast(L('Đã tải papers.json. Đưa file này lên GitHub để học viên thấy đề.', 'papers.json downloaded. Upload it to GitHub to publish.')); }
 });
 Object.assign(C, {
+  yrPick(e) {
+    if (!isAdmin() || !e.files.length) return; const set = e.dataset.v, level = ui.level;
+    YQ.err = []; YQ.list.push(...pairFiles(e.files).map(j => ({ ...j, set, level })));
+    if (IM || YQ.busy) { render(); toast(L('Đã thêm vào hàng chờ.', 'Added to the queue.')); } else yrNext();
+  },
   pubOn(e) { ui.pub[e.dataset.v] = e.checked; render(); },
   pubSet(e) { const x = db.exams.find(y => y.id === e.dataset.v); x.set = e.value; save(); render(); },
   pubFree(e) { const x = db.exams.find(y => y.id === e.dataset.v); x.free = !!e.value; for (const id of x.sessions.flatMap(s => s.ids)) if (db.custom[id]) db.custom[id].is_free = x.free; save(); buildBank(); render(); }
