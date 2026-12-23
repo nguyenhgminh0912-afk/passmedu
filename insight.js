@@ -50,18 +50,18 @@ function splitWhy(t, n) {
   return out;
 }
 const bare = s => s.replace(/^(Đúng|Sai|Correct|Incorrect)[.:]\s*/, '');
-function explain(q, chosen) {
-  const full = isPro(q.level, 'any') || !!q.exam, inExam = parts()[0] === 'exam', all = LO(q.explanation), own = q.options.map(o => LO(o.why)), cut = !own.some(Boolean) && all ? splitWhy(all, q.options.length) : [], w = own.map((x, i) => x || cut[i] || ''), any = w.some(Boolean), miss = chosen !== q.answer;
+function explain(q, chosen, o) {
+  const full = isPro(q.level, 'any') || !!q.exam, inExam = parts()[0] === 'exam', all = LO(q.explanation), own = q.options.map(o => LO(o.why)), cut = !own.some(Boolean) && all ? splitWhy(all, q.options.length) : [], w = own.map((x, i) => relabel(x || cut[i] || '', q, o)), any = w.some(Boolean), miss = chosen !== q.answer;
   const row = (i, title, cls) => (w[i] ? `<div class="wy ${cls}"><b>${title}</b><p>${tex(bare(w[i]))}</p></div>` : '');
-  const m = modOf(q), rest = q.options.map((_, i) => i).filter(i => i !== q.answer && i !== chosen);
+  const m = modOf(q), rest = ordOf(q, o).filter(i => i !== q.answer && i !== chosen);
   return `<div class="ex mt2"><h3>${L('Giải thích đáp án', 'Answer explained')}</h3>
-    ${row(q.answer, L(`Vì sao ${letter(q.answer)} đúng`, `Why ${letter(q.answer)} is correct`), 'ok')}
-    ${miss && chosen !== null && chosen !== undefined ? row(chosen, L(`Vì sao ${letter(chosen)} sai (bạn chọn)`, `Why ${letter(chosen)} is wrong (your answer)`), 'no') : ''}
-    ${full ? rest.map(i => row(i, L(`Vì sao ${letter(i)} sai`, `Why ${letter(i)} is wrong`), '')).join('') : ''}
-    ${all && !cut.some(Boolean) ? `<div class="wy"><b>${L('Lời giải', 'Solution')}</b><p>${tex(all)}</p></div>` : ''}
+    ${row(q.answer, L(`Vì sao ${posL(q, o, q.answer)} đúng`, `Why ${posL(q, o, q.answer)} is correct`), 'ok')}
+    ${miss && chosen !== null && chosen !== undefined ? row(chosen, L(`Vì sao ${posL(q, o, chosen)} sai (bạn chọn)`, `Why ${posL(q, o, chosen)} is wrong (your answer)`), 'no') : ''}
+    ${full ? rest.map(i => row(i, L(`Vì sao ${posL(q, o, i)} sai`, `Why ${posL(q, o, i)} is wrong`), '')).join('') : ''}
+    ${all && !cut.some(Boolean) ? `<div class="wy"><b>${L('Lời giải', 'Solution')}</b><p>${tex(relabel(all, q, o))}</p></div>` : ''}
     ${!any && !all ? `<p class="mt1 mut">${L('File đề không kèm lời giải cho câu này.', 'The paper has no solution for this question.')}</p>` : ''}
     ${q.formula && full ? `<div class="wy"><b>${L('Công thức', 'Formula')}</b>${math(q.formula, true)}</div>` : ''}
-    ${q.trap && full ? `<div class="wy"><b>${L('Bẫy đề thi', 'Exam trap')}</b><p>${tex(LO(q.trap).replace(/^(Bẫy|Trap): /, ''))}</p></div>` : ''}
+    ${q.trap && full ? `<div class="wy"><b>${L('Bẫy đề thi', 'Exam trap')}</b><p>${tex(relabel(LO(q.trap), q, o).replace(/^(Bẫy|Trap): /, ''))}</p></div>` : ''}
     ${m ? `<div class="wy core"><b>${L('Kiến thức cần nhớ', 'Key point')}: ${m.n}</b><p>${LO(m.core)}</p>${miss ? `<p class="mt1"><b>${L('Cách sửa.', 'How to fix it.')}</b> ${LO(m.fix)}</p>` : ''}</div>` : ''}
     ${inExam ? '' : `<div class="row wrapx mt2" style="gap:8px">${m && miss ? `<button class="btn s" data-a="drillM" data-v="${m.id}">${L('Luyện mảng này', 'Drill this area')}</button>` : ''}${q.exam && canEditQ(q) ? `<button class="btn s" data-a="whyEdit" data-v="${esc(q.id)}">${ico('pencil')}${any || all ? L('Sửa lời giải', 'Edit solution') : L('Thêm lời giải', 'Add solution')}</button>` : ''}</div>`}
     ${full ? '' : `<p class="sm mt2">${L('Gói Pro giải thích mọi phương án, kèm công thức và bẫy đề thi.', 'Pro explains every option, with formulas and exam traps.')} <button class="link" data-a="up" data-v="${CONFIG.levels[q.level].plan}">${L('Xem gói Pro', 'See Pro')}</button></p>`}</div>`;
@@ -143,7 +143,7 @@ function mistakeView(lv) {
   for (const i of all) by[i.topic] = (by[i.topic] || 0) + 1;
   if (!all.length) return `<div class="card"><h2>${L('Chưa có câu sai nào', 'No mistakes to show')}</h2><p class="mut mt1">${L('Câu nào làm sai hoặc bỏ trống sẽ được gom vào đây.', 'Wrong and blank answers are collected here.')}</p></div>`;
   return `<div class="row wrapx btw"><div class="row wrapx" style="gap:6px">${[['all', L('Tất cả', 'All'), all.length], ...topics(lv).filter(t => by[t.id]).map(t => [t.id, t.short || t.name, by[t.id]])].map(([v, t, n]) => `<button class="btn s ${ui.mt === v ? 'on' : ''}" data-a="mt" data-v="${v}" aria-pressed="${ui.mt === v}">${t} (${n})</button>`).join('')}</div><button class="btn pri s" data-a="redo">${L(`Làm lại ${Math.min(20, l.filter(i => canUse(byId.get(i.id))).length)} câu`, `Redo ${Math.min(20, l.length)}`)}</button></div>
-  <div class="mt2">${l.slice(0, ui.mn).map(i => { const q = byId.get(i.id); return `<details class="card mk"><summary><span class="grow">${qMeta(q)}<span class="q">${tex(q.stem)}</span></span><span class="tag warn">${C_[causeOf(i, q)][0]}</span></summary><div class="mt2">${vig(q)}${optsHTML(q, i.c, true)}${explain(q, i.c)}<label class="lab mt2" for="mn-${esc(q.id)}">${L('Ghi chú của tôi', 'My note')}</label><textarea class="fld" id="mn-${esc(q.id)}" data-i="mnote" data-v="${esc(q.id)}" placeholder="${L('Mình sai vì…', 'I got this wrong because…')}">${esc(notes[q.id] || '')}</textarea></div></details>`; }).join('')}</div>${l.length > ui.mn ? `<button class="btn mt2" data-a="mMore">${L(`Xem thêm (${l.length - ui.mn})`, `Show more (${l.length - ui.mn})`)}</button>` : ''}`;
+  <div class="mt2">${l.slice(0, ui.mn).map(i => { const q = byId.get(i.id); return `<details class="card mk"><summary><span class="grow">${qMeta(q)}<span class="q">${tex(q.stem)}</span></span><span class="tag warn">${C_[causeOf(i, q)][0]}</span></summary><div class="mt2">${vig(q)}${optsHTML(q, i.c, true, '', i.o)}${explain(q, i.c, i.o)}<label class="lab mt2" for="mn-${esc(q.id)}">${L('Ghi chú của tôi', 'My note')}</label><textarea class="fld" id="mn-${esc(q.id)}" data-i="mnote" data-v="${esc(q.id)}" placeholder="${L('Mình sai vì…', 'I got this wrong because…')}">${esc(notes[q.id] || '')}</textarea></div></details>`; }).join('')}</div>${l.length > ui.mn ? `<button class="btn mt2" data-a="mMore">${L(`Xem thêm (${l.length - ui.mn})`, `Show more (${l.length - ui.mn})`)}</button>` : ''}`;
 }
 
 /* ================= 6. BIỂU ĐỒ ================= */
