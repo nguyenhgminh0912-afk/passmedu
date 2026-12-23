@@ -21,7 +21,8 @@
     "pro_acca": { "12": 149000 },
     "all_access": { "12": 399000 }
   },
-  "rev": 2,
+  "promo": { "name": "Ưu đãi năm mới 2027", "until": "2027-01-31T23:59", "prices": { "pro_cfa_l1": 339000 }, "bonus": {} },
+  "rev": 3,
   "refundDays": 14,
   "publicKey": {
     "kty": "EC",
