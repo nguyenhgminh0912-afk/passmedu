@@ -125,3 +125,5 @@ tbody tr:hover td{background:#F9FBFD}.dark tbody tr:hover td{background:#1F2742}
 @media(max-width:1000px){.rv{grid-template-columns:minmax(0,1fr)}.rv-side{position:static}.qg{grid-template-columns:repeat(auto-fill,minmax(40px,1fr))}}
 @media(max-width:760px){.qcard{padding:18px 16px}.card{padding:17px}.card.list,.card.book,.card.scroll{padding:0}.pf{margin:auto -20px -20px;padding:13px 20px}.pc{padding:20px}.qnav .btn{flex:1;padding:8px 10px}.opt{padding:12px}}
 @media(prefers-reduced-motion:reduce){.skel i,.btn[aria-busy=true]::after,.xb[aria-busy=true]::after{animation-duration:3s}}
+.anch .wrap{scrollbar-width:none}.anch .wrap::-webkit-scrollbar{display:none}
+.plan.pc{overflow:visible}
