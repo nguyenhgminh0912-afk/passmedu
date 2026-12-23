@@ -111,7 +111,7 @@ const paperRow = e => {
 function yearBlock(s, l) {
   const v = s || 'extra', on = l.filter(e => PUB.exams.some(x => x.id === e.id)).length, plan = CONFIG.plans[paperPlan({ level: ui.level, set: s })]?.name;
   return `<section class="card list yr mt2" id="yr-${v}" aria-labelledby="yr-h-${v}"><div class="yr-h"><div class="grow"><h2 id="yr-h-${v}">${setName(s)}</h2><p class="mut sm mt1">${l.length ? L(`${l.length} đề, ${on} đang có trên website.`, `${l.length} papers, ${on} on the website.`) : L('Chưa có đề.', 'No papers yet.')} ${plan ? L(`Mở bằng gói ${plan}.`, `Unlocked by ${plan}.`) : ''}</p><button class="link sm" data-a="yrKey" data-v="${s}">${L('Đáp án nằm ở file riêng', 'Answers are in a separate file')}</button></div>
-    <label class="drop yr-d">${ico('upload')}<span class="b" style="display:block">${L(`Tải đề lên ${setName(s)}`, `Upload to ${setName(s)}`)}</span><span class="mut sm">${L('Kéo thả hoặc bấm để chọn, được nhiều file', 'Drop or click to choose, several at once')}</span><input type="file" multiple accept=".pdf,.xlsx,.xls,.xlsm,.csv,.txt" data-c="yrPick" data-v="${s}"></label></div>${l.map(paperRow).join('')}</section>`;
+    <label class="drop yr-d">${ico('upload')}<span class="b" style="display:block">${L(`Tải đề lên ${setName(s)}`, `Upload to ${setName(s)}`)}</span><span class="mut sm">${L('Excel gồm cả đề và đáp án, hoặc PDF. Được nhiều file.', 'Excel with questions and answers, or PDF. Several at once.')}</span><input type="file" multiple accept=".pdf,.xlsx,.xls,.xlsm,.csv,.txt" data-c="yrPick" data-v="${s}"></label></div>${l.map(paperRow).join('')}</section>`;
 }
 function aPublish() {
   if (!SITE.publicKey) return aBilling();
@@ -140,7 +140,7 @@ async function buildPapers() {
 Object.assign(A, {
   yrTab(v) { ui.yr = v; render(); }, yrErr() { YQ.err = []; render(); },
   yrGo() { if (isAdmin()) IM ? go('import') : yrNext(); },
-  yrKey(v) { if (!isAdmin()) return; if (IM) return toast(L('Hãy kiểm tra xong đề đang chờ trước.', 'Finish checking the waiting paper first.')); ui.impSet = v; go('import'); },
+  yrKey(v) { if (!isAdmin()) return; if (IM) return toast(L('Hãy kiểm tra xong đề đang chờ trước.', 'Finish checking the waiting paper first.')); ui.impSet = v; ui.impKey = true; go('import'); },
   async pubSave() { if (!isAdmin() || !KEYPAIR) return; const p = await buildPapers(); download('papers.json', JSON.stringify(p), 'application/json'); toast(L('Đã tải papers.json. Đưa file này lên GitHub để học viên thấy đề.', 'papers.json downloaded. Upload it to GitHub to publish.')); }
 });
 Object.assign(C, {

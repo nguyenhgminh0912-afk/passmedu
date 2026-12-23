@@ -86,26 +86,52 @@ function parseText(lines, level) {
   }
   return { qs, keys };
 }
-function mergeKeys(qs, keys) { for (const k of keys) { const q = qs.find(q => q.n === k.n && q.part === k.part) || (keys.every(x => x.part === 1) && qs.filter(q => q.n === k.n).length === 1 && qs.find(q => q.n === k.n)); if (!q) continue; if (k.a) q.answer = k.a.charCodeAt(0) - 65; if (k.ex && !q.ex) q.ex = k.ex; } }
+const keyTarget = (qs, keys, k) => qs.find(q => q.n === k.n && q.part === k.part) || (keys.every(x => x.part === 1) && qs.filter(q => q.n === k.n).length === 1 && qs.find(q => q.n === k.n)) || null;
+const keyIndex = (k, q) => (k.a ? k.a.charCodeAt(0) - 65 : k.raw ? q.options.findIndex(o => o && o.trim() === k.raw) : -1);
+function mergeKeys(qs, keys) { for (const k of keys) { const q = keyTarget(qs, keys, k); if (!q) continue; const i = keyIndex(k, q); if (i >= 0) q.answer = i; if (k.why && !q.why && !q.ex) q.why = k.why; else if (k.ex && !q.ex) q.ex = k.ex; } }
 
 /* ================= EXCEL, CSV ================= */
 let xlsxLib;
 const loadXlsx = () => xlsxLib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; s.onload = () => ok(XLSX); s.onerror = () => { xlsxLib = null; s.remove(); no(Error(L('Không tải được bộ đọc Excel. Kiểm tra mạng rồi thử lại.', 'Could not load the Excel reader. Check your connection.'))); }; document.head.append(s); });
-const COL = { n: /^(stt|số|no\.?|#|id)$/, stem: /^(câu hỏi|nội dung( câu hỏi)?|đề bài|question( text)?|stem)$/, answer: /^(đáp án( đúng)?|answer|correct( answer| option)?|key|trả lời)$/, ex: /^((tóm tắt )?(giải thích|lời giải)( chi tiết)?( đáp án( đúng)?)?|explanation(_vi|_en)?|rationale|feedback|solution)$/, topic: /^(topic|chủ đề|phân môn|môn( học)?|subject)$/, src: /^nguồn( đáp án)?$/, note: /^(ghi chú|notes?)$/, los: /^(los|syllabus)$/, diff: /^(độ khó|difficulty)$/, vig: /^(tình huống|vignette|case|dữ kiện)$/, ses: /^(phiên|session)$/ };
+const COL = { n: /^(stt|số|số câu|câu|câu số|no\.?|#|id|question (?:no\.?|number|#))$/, stem: /^(câu hỏi|nội dung( câu hỏi)?|đề bài|question( text)?|stem)$/, answer: /^(đáp án( đúng)?|answer|correct( answer| option)?|key|trả lời)$/, ex: /^((tóm tắt )?(giải thích|lời giải)( chi tiết)?( đáp án( đúng)?)?|explanation(_vi|_en)?|rationale|feedback|solution)$/, topic: /^(topic|chủ đề|phân môn|môn( học)?|subject)$/, src: /^nguồn( đáp án)?$/, note: /^(ghi chú|notes?)$/, los: /^(los|syllabus)$/, diff: /^(độ khó|difficulty)$/, vig: /^(tình huống|vignette|case|dữ kiện)$/, ses: /^(phiên|session)$/ };
 const colOf = h => { h = String(h ?? '').trim().toLowerCase().replace(/\s+/g, ' ').normalize('NFC'); const y = h.match(/^(?:giải thích|lời giải|explanation|rationale|feedback)[ _]?(?:(?:cho )?(?:phương án|đáp án|option) )?\(?([a-f])\)?$/); if (y) return 'w' + (y[1].charCodeAt(0) - 97); const o = h.match(/^(?:(?:option|phương án|lựa chọn|đáp án|choice)[ _]?)?\(?([a-f])\)?\.?$/); if (o) return 'o' + (o[1].charCodeAt(0) - 97); return Object.keys(COL).find(k => COL[k].test(h)); };
-function parseSheets(sheets, level) {
-  const qs = []; let why = '';
-  for (const rows of sheets) {
-    let hi = rows.slice(0, 10).findIndex(r => { const c = r.map(colOf); return c.includes('stem') && c.includes('o0') && c.includes('o1'); }), map;
-    if (hi >= 0) map = rows[hi].map(colOf); else { why = why || L('Không thấy hàng tiêu đề. Cần các cột: Câu hỏi, A, B, C, Đáp án.', 'No header row found. Required columns: Question, A, B, C, Answer.'); continue; }
+/* Đáp án có thể là cột cạnh câu hỏi, một sheet riêng trong cùng file, hoặc một file chỉ có đáp án (cột Câu và Đáp án). */
+const cellLetter = a => { const m = a.match(/^(?:đáp án\s*)?[([]?([A-F])[)\].]?$/i); return m ? m[1].toUpperCase() : /^[1-6]$/.test(a) ? String.fromCharCode(64 + +a) : null; };
+function parseSheets(sheets, level, names = []) {
+  const qs = [], keys = []; let why = '';
+  const renum = l => { // giữ số câu trong file; nếu số bị trùng hoặc thiếu thì đánh số lại theo thứ tự
+    for (const p of [1, 2]) { const g = l.filter(x => x.part === p); if (g.some(x => !x.n) || new Set(g.map(x => x.n)).size < g.length) g.forEach((x, i) => { x.n = i + 1; }); }
+  };
+  sheets.forEach((rows, si) => {
+    const name = String(names[si] || '').normalize('NFC'), sheetPart = /(?:session|ses|phiên|phien)[ _-]*2(?!\d)/i.test(name) ? 2 : 1, heads = rows.slice(0, 10).map(r => r.map(colOf));
+    const cell = (r, map, k) => { const i = map.indexOf(k); return i < 0 ? '' : String(r[i] ?? '').trim().normalize('NFC'); }, num = s => +(s.match(/^\D{0,12}(\d{1,3})\D{0,2}$/)?.[1] || 0);
+    const partOf = s => (s ? (/2/.test(s) ? 2 : 1) : sheetPart), whyOf = (g, n) => { const w = Array.from({ length: n }, (_, i) => bare(g('w' + i))); return w.some(Boolean) ? w : null; };
+    const hi = heads.findIndex(c => c.includes('stem') && c.includes('o0') && c.includes('o1'));
+    if (hi < 0) { // sheet chỉ có đáp án
+      const ki = heads.findIndex(c => c.includes('answer') && !c.includes('o0') && (c.includes('n') || c.includes('stem') || /đáp án|answer|key/i.test(name)));
+      if (ki < 0) { why = why || L('Không thấy hàng tiêu đề. Cần các cột: Câu hỏi, A, B, C, Đáp án.', 'No header row found. Required columns: Question, A, B, C, Answer.'); return; }
+      const map = heads[ki], nc = map.includes('n') ? 'n' : map.includes('stem') ? 'stem' : ''; let i = 0;
+      for (const r of rows.slice(ki + 1)) {
+        const g = k => cell(r, map, k), raw = g('answer'); if (!raw) continue; i++; const n = nc ? num(g(nc)) : i; if (!n) continue;
+        keys.push({ n, part: partOf(g('ses')), a: cellLetter(raw), raw, ex: g('ex'), why: whyOf(g, 6) });
+      }
+      return;
+    }
+    const map = heads[hi];
     rows.slice(hi + 1).forEach((r, ri) => {
-      const g = k => { const i = map.indexOf(k); return i < 0 ? '' : String(r[i] ?? '').trim().normalize('NFC'); }; if (!g('stem') && !g('o0')) return;
+      const g = k => cell(r, map, k); if (!g('stem') && !g('o0')) return;
       const options = [0, 1, 2, 3, 4, 5].map(i => g('o' + i)); while (options.length && !options.at(-1)) options.pop();
-      const a = g('answer'), L1 = a.match(/^(?:đáp án\s*)?[([]?([A-F])[)\].]?$/i); let answer = L1 ? L1[1].toUpperCase().charCodeAt(0) - 65 : options.findIndex(o => o && o === a); if (answer < 0 && /^[1-6]$/.test(a)) answer = +a - 1;
-      const v = g('vig'), why = options.map((_, i) => bare(g('w' + i))), flag = [/^ai$/i.test(g('src')) ? L('Đáp án do AI giải', 'Answer solved by AI') : '', g('note')].filter(Boolean).join('. '); let ex = g('ex'); if (why.some(Boolean) && why.includes(bare(ex))) ex = ''; qs.push({ why: why.some(Boolean) ? why : null, flag, n: qs.length + 1, part: /2/.test(g('ses')) ? 2 : 1, stem: g('stem'), options, answer: answer < 0 ? null : answer, ex, topic: topicByName(level, g('topic')) || null, los: g('los'), diff: { dễ: 'easy', easy: 'easy', khó: 'hard', hard: 'hard' }[g('diff').toLowerCase()] || 'medium', v: v ? { id: 'g' + v.slice(0, 60), text: v } : null, row: hi + ri + 2 });
+      const a = g('answer'), same = options.findIndex(o => o && o === a), l = cellLetter(a), answer = l && !(same >= 0 && /^\d$/.test(a)) ? l.charCodeAt(0) - 65 : same;
+      const v = g('vig'), w = whyOf(g, options.length), flag = [/^ai$/i.test(g('src')) ? L('Đáp án do AI giải', 'Answer solved by AI') : '', g('note')].filter(Boolean).join('. '); let ex = g('ex'); if (w && w.includes(bare(ex))) ex = '';
+      qs.push({ why: w, flag, n: num(g('n')), part: partOf(g('ses')), stem: g('stem'), options, answer: answer < 0 ? null : answer, ex, topic: topicByName(level, g('topic')) || null, los: g('los'), diff: { dễ: 'easy', easy: 'easy', khó: 'hard', hard: 'hard' }[g('diff').toLowerCase()] || 'medium', v: v ? { id: 'g' + v.slice(0, 60), text: v } : null, row: hi + ri + 2 });
     });
-  }
-  return { qs, why };
+  });
+  renum(qs); renum(keys);
+  if (!qs.length) return { qs, keys, why };
+  const rest = []; // đáp án cạnh câu hỏi được ưu tiên; hai nơi ghi khác nhau thì báo để kiểm tra
+  for (const k of keys) { const q = keyTarget(qs, keys, k); if (!q) continue; const i = keyIndex(k, q); if (q.answer !== null && i >= 0 && i !== q.answer) { q.flag = [q.flag, L(`Cột đáp án ghi ${letter(q.answer)}, sheet đáp án ghi ${letter(i)}`, `The answer column says ${letter(q.answer)}, the answer sheet says ${letter(i)}`)].filter(Boolean).join('. '); rest.push({ ...k, a: null, raw: '' }); } else rest.push(k); }
+  for (const k of rest) { const q = keyTarget(qs, keys, k); mergeKeys([q], [{ ...k, n: q.n, part: q.part }]); }
+  return { qs, keys: [], why };
 }
 
 /* ================= QUY TRÌNH NHẬP ================= */
@@ -122,7 +148,7 @@ async function readAny(f, level, st) {
   if (['xlsx', 'xls', 'xlsm', 'csv', 'ods'].includes(ext)) {
     st(L('Đang đọc bảng tính…', 'Reading spreadsheet…')); const X_ = await loadXlsx();
     const wb = ext === 'csv' ? X_.read(new TextDecoder().decode(await f.arrayBuffer()).replace(/^\uFEFF/, ''), { type: 'string', raw: true }) : X_.read(await f.arrayBuffer());
-    const r = parseSheets(wb.SheetNames.map(n => X_.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' })), level); if (!r.qs.length) throw Error(r.why || L('File không có câu hỏi nào.', 'No questions in this file.')); return { ...r, keys: [] };
+    const r = parseSheets(wb.SheetNames.map(n => X_.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' })), level, ext === 'csv' ? [] : wb.SheetNames); if (!r.qs.length && !r.keys.length) throw Error(r.why || L('File không có câu hỏi nào.', 'No questions in this file.')); return r;
   }
   if (ext === 'txt') return { ...parseText(textLines(await f.text()), level), keys2: 1 };
   throw Error(L('Chỉ nhận PDF, Excel (.xlsx, .xls), CSV hoặc TXT.', 'Only PDF, Excel (.xlsx, .xls), CSV or TXT files are supported.'));
@@ -150,8 +176,8 @@ function importPage() {
   return `<div class="row wrapx btw"><div><h1>${L('Tải đề lên phòng thi', 'Upload a paper')}</h1><p class="mut mt1">${L('Hệ thống tự tách câu hỏi, phương án và đáp án. Bạn kiểm tra lại trước khi thi.', 'Questions, options and answers are extracted for you to check before the exam.')}</p></div><button class="btn" data-a="go" data-v="guide">${ico('book-open')}${L('Hướng dẫn chuẩn bị file', 'File guide')}</button></div>
   <form data-s="impRead" class="grid split mt3" novalidate><div class="card stack"><div><label class="lab" for="im-l">${L('Chương trình', 'Programme')}</label><select id="im-l" name="level" class="fld">${opt(Object.entries(CONFIG.levels).map(([k, l]) => [k, l.name]), ui.level)}</select></div>
     <div><label class="lab" for="im-set">${L('Đề thuộc phần', 'Set')}</label><select id="im-set" name="set" class="fld">${opt([['auto', L('Tự nhận theo năm trong tên file', 'Detect from the year in the file name')], ...YEARS.map(y => [y, setName(y)]), ['', setName('')]], ui.impSet ?? 'auto')}</select></div>
-    <label class="drop">${ico('upload')}<span class="b" style="display:block" data-n>${L('Kéo thả hoặc chọn file đề', 'Drop or choose the paper')}</span><span class="mut sm">${L('PDF, Excel, CSV, TXT. Đề hai phiên nằm ở hai file: chọn cả hai cùng lúc.', 'PDF, Excel, CSV, TXT. For two session files, select both together.')}</span><input type="file" name="f" multiple accept=".pdf,.xlsx,.xls,.xlsm,.csv,.txt" data-c="impPick"></label>
-    <div><label class="lab" for="im-k">${L('File đáp án riêng (nếu có)', 'Separate answer file (optional)')}</label><input id="im-k" type="file" name="k" class="fld" accept=".pdf,.txt"></div>
+    <label class="drop">${ico('upload')}<span class="b" style="display:block" data-n>${L('Kéo thả hoặc chọn file gồm đề và đáp án', 'Drop or choose the file with questions and answers')}</span><span class="mut sm">${L('Excel: đáp án ở cột Đáp án, hoặc ở một sheet riêng trong cùng file. Cũng nhận PDF, CSV, TXT. Đề hai phiên nằm ở hai file: chọn cả hai cùng lúc.', 'Excel: put answers in an Answer column or on their own sheet. PDF, CSV and TXT also work. For two session files, select both together.')}</span><input type="file" name="f" multiple accept=".pdf,.xlsx,.xls,.xlsm,.csv,.txt" data-c="impPick"></label>
+    <details ${ui.impKey ? 'open' : ''}><summary class="b sm">${L('Đáp án nằm ở file khác', 'Answers are in another file')}</summary><label class="lab mt1" for="im-k">${L('File đáp án: Excel có cột Câu và Đáp án, hoặc PDF, CSV, TXT', 'Answer file: Excel with Question number and Answer columns, or PDF, CSV, TXT')}</label><input id="im-k" type="file" name="k" class="fld" accept=".pdf,.xlsx,.xls,.xlsm,.csv,.txt"></details>
     <details><summary class="b sm">${L('Hoặc dán nội dung đề', 'Or paste the text')}</summary><textarea name="t" class="fld mt1" style="min-height:170px" aria-label="${L('Nội dung đề', 'Paper text')}"></textarea></details>
     <p class="err" role="alert"></p><button class="btn pri full" id="im-go">${L('Đọc file', 'Read file')}</button></div>
   <div class="card"><h2>${L('Chưa có file?', 'No file yet?')}</h2><p class="mut mt1">${L('Tải file mẫu, điền câu hỏi của bạn vào, rồi tải lên lại.', 'Download a sample, fill in your questions and upload it.')}</p><div class="stack mt2"><button type="button" class="btn full" data-a="tplX">${ico('file-spreadsheet')}${L('Mẫu Excel', 'Excel template')}</button><a class="btn full" href="files/mau-de-thi.pdf" download>${ico('file-text')}${L('Mẫu PDF', 'PDF sample')}</a></div><p class="mut sm mt2">${L('Excel cho kết quả chính xác nhất. PDF tiện hơn nhưng nên kiểm tra kỹ bảng và công thức.', 'Excel is the most accurate. PDF is convenient, but check tables and formulas.')}</p></div></form>`;
@@ -224,7 +250,7 @@ Object.assign(A, {
   exDel(v) { const e = db.exams.find(x => x.id === v && x.owner === ownerId()); if (!e) return; ask(L('Xóa đề này?', 'Delete this paper?'), L(`"${esc(e.name)}" sẽ bị xóa khỏi danh sách. Kết quả các lần thi trước vẫn còn.`, `"${esc(e.name)}" will be removed. Past results are kept.`), L('Xóa', 'Delete'), async () => { db.exams = db.exams.filter(x => x !== e); db.deleted.push(...e.sessions.flatMap(s => s.ids)); if (X.saved()?.k === v) LS.del(X.key()); save(); buildBank(); if (!db.attempts.some(a => a.examKey === v)) await Files.del(v).catch(() => {}); render(); toast(L('Đã xóa.', 'Deleted.')); }, true); }
 });
 function imQs(l) { IM.qs = l; if (IM.two) IM.first = Math.max(1, Math.min(IM.first, l.length - 1)); }
-Object.assign(C, { impPick(e) { const n = $('[data-n]', e.closest('.drop')); n.textContent = [...e.files].map(x => x.name).join(' + ') || L('Kéo thả hoặc chọn file đề', 'Drop or choose the paper'); }, imTopic(e) { const q = IM.qs[+e.dataset.v]; q.topic = e.value; q.guess = false; render(); }, imTwo(e) { IM.two = !!e.value; if (IM.two) { IM.first = Math.ceil(IM.qs.length / 2); IM.min = Math.max(1, Math.round(IM.min / 2)); } else IM.min *= 2; render(); } });
+Object.assign(C, { impPick(e) { const n = $('[data-n]', e.closest('.drop')); n.textContent = [...e.files].map(x => x.name).join(' + ') || L('Kéo thả hoặc chọn file gồm đề và đáp án', 'Drop or choose the file with questions and answers'); }, imTopic(e) { const q = IM.qs[+e.dataset.v]; q.topic = e.value; q.guess = false; render(); }, imTwo(e) { IM.two = !!e.value; if (IM.two) { IM.first = Math.ceil(IM.qs.length / 2); IM.min = Math.max(1, Math.round(IM.min / 2)); } else IM.min *= 2; render(); } });
 Object.assign(I, { imSet(e) { IM[e.name] = e.type === 'checkbox' ? e.checked : e.value; if (e.name === 'set' && $('#yr-tag')) { $('#yr-tag').textContent = setName(IM.set); $('#yr-mis')?.remove(); IM.mis = ''; } } });
 Object.assign(S, {
   async impRead(d, f) {
@@ -233,8 +259,8 @@ Object.assign(S, {
     try {
       const many = [...f.elements.f.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); if (many.length > 2) throw Error(L('Mỗi lần nhập một đề: chọn một file, hoặc hai file cho hai phiên.', 'One paper at a time: choose one file, or two for two sessions.'));
       const r = many.length === 2 ? await readTwo(many, d.level, st) : file ? await readAny(file, d.level, st) : { ...parseText(textLines(d.t), d.level) };
-      if (kf) { const k = await readAny(kf, d.level, st), lines = k.lines || textLines(await kf.text()); const has = k.qs.filter(q => q.answer !== null); r.keys.push(...k.keys, ...has.map(q => ({ n: q.n, part: q.part, a: letter(q.answer), ex: q.ex }))); if (!r.keys.length) r.keys.push(...parseText([...textLines('1. x\nA. x\nB. x\nANSWER KEY'), ...lines], d.level).keys); if (!r.keys.length) toast(L('Không đọc được đáp án trong file riêng.', 'No answers found in the separate file.')); }
-      finish(r, d.level, file, many.length === 2 ? many[0].name.replace(/[ _-]*(?:session|phiên|phien|s)[ _-]*1(?!\d)/i, '') : file?.name || L('Đề dán tay', 'Pasted paper')); if (d.set !== 'auto') IM.set = d.set; delete ui.impSet; render(); scrollTo(0, 0);
+      if (kf) { const k = await readAny(kf, d.level, st), lines = k.lines || textLines(await kf.text()); const has = k.qs.filter(q => q.answer !== null); r.keys.push(...k.keys, ...has.map(q => ({ n: q.n, part: q.part, a: letter(q.answer), ex: q.ex, why: q.why }))); if (!r.keys.length) r.keys.push(...parseText([...textLines('1. x\nA. x\nB. x\nANSWER KEY'), ...lines], d.level).keys); if (!r.keys.length) toast(L('Không đọc được đáp án trong file riêng.', 'No answers found in the separate file.')); }
+      finish(r, d.level, file, many.length === 2 ? many[0].name.replace(/[ _-]*(?:session|phiên|phien|s)[ _-]*1(?!\d)/i, '') : file?.name || L('Đề dán tay', 'Pasted paper')); if (d.set !== 'auto') IM.set = d.set; delete ui.impSet; delete ui.impKey; render(); scrollTo(0, 0);
     } catch (e) { console.warn(e); err(f, e.message); b.disabled = false; st(L('Đọc file', 'Read file')); }
   },
   imEdit(d, f) { const q = IM.qs[+f.dataset.v], o = [0, 1, 2, 3, 4].map(i => d['o' + i].trim()); while (o.length && !o.at(-1)) o.pop(); if (!d.stem.trim() || o.length < 2 || o.some(x => !x)) return err(f, L('Cần nội dung câu hỏi và ít nhất hai phương án liền nhau.', 'A question and at least two consecutive options are required.')); q.stem = money(d.stem.trim()); q.options = o.map(money); q.ex = money(d.ex.trim()); if (q.why) { q.why = o.map((_, i) => money((d['w' + i] || '').trim())); if (!q.why.some(Boolean)) q.why = null; } q.answer = d.answer !== undefined && +d.answer < o.length ? +d.answer : null; closeModal(); render(); },
