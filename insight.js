@@ -8,6 +8,19 @@ const SES1 = ['ethics', 'quant', 'econ', 'fsa', 'corp'];
 function patchTopics() { for (const t of DATA.topics.cfa1) { const w = W27[t.id]; if (w) { t.old = [t.name, ...t.weight]; t.name = w[0]; t.weight = [w[1], w[2]]; t.short = w[3]; } } }
 const shortT = (lv, id) => topicOf(lv, id).short || topicOf(lv, id).name;
 const KWVI = { ethics: 'đạo đức|chuẩn mực|xung đột lợi ích|thông tin nội bộ', quant: 'xác suất|giả thuyết|hồi quy|phân phối|độ lệch chuẩn|giá trị hiện tại', econ: 'lạm phát|cung cầu|tỷ giá|chính sách tiền tệ|chính sách tài khóa|độc quyền|độ co giãn', fsa: 'hàng tồn kho|khấu hao|dòng tiền hoạt động|bảng cân đối|báo cáo tài chính|lợi thế thương mại|thuế hoãn lại', corp: 'quản trị công ty|chi phí vốn|cấu trúc vốn|vốn lưu động|dự án', equity: 'cổ phiếu|cổ tức|chỉ số thị trường|thị trường hiệu quả', fixed: 'trái phiếu|lợi suất|kỳ hạn hoàn vốn|xếp hạng tín dụng', deriv: 'quyền chọn|hợp đồng tương lai|hợp đồng kỳ hạn|hoán đổi|phái sinh', alts: 'quỹ phòng hộ|bất động sản|hàng hóa|vốn tư nhân', pm: 'danh mục|đa dạng hóa|rủi ro hệ thống|khẩu vị rủi ro' };
+// Dấu hiệu rõ của từng môn CFA, mỗi dấu hiệu tính 2 điểm
+const CUE = Object.fromEntries(Object.entries({
+  ethics: 'standard [ivx]+\\([a-g]\\)|violat\\w+ (?:the )?(?:code|standards?)|under the standards|code and standards|mnpi|material nonpublic|professional conduct|a member (?:is|who|receives)',
+  quant: 'hypothes[ie]s|p-value|central limit|holding period return|geometric mean|log-lin|lin-log|big data|simulation|downside deviation|money-weighted|residual|stated annual rate|continuously compounded|skewed|total probability|binomial|standard error|normal distribution|liquidity premiums?|correlation coefficients?',
+  econ: 'perfectly competitive|oligopoly|monopol\\w+|currency regime|fiscal policy|monetary policy|central bank|common market|customs union|globalization|geopolitic\\w*|thematic risk|crowding out|forward points|unemployment|price elastic|elastic demand|shuts? ?down|lagging indicator|exogenous risks?',
+  fsa: 'ifrs|us gaap|common-size|cfo|fcff|basic eps|fixed charge|proxy statement|financial reports?|accounting choices|ratio analysis|impairment|deferred tax|quick ratio|defined benefit|asset turnover|revenue recognition|financial statements?|carrying value|interim reports',
+  corp: 'capital structure|wacc|modigliani|stakeholders?|directors|governance committee|network effects|business models?|irr|npv|capital investments?|sources? of liquidity|cash conversion cycle|cost of capital|going concern project',
+  equity: '(?:equal|price|value)-weighted index|market efficiency|dividend discount|price-to-earnings',
+  fixed: 'yield to maturity|coupon rate|modified duration|convexity|credit spread',
+  deriv: 'call option|put option|futures contract|forward contract|interest rate swap|put-call parity',
+  alts: 'hedge funds?|private equity|private debt|real estate|commodit\\w+|infrastructure',
+  pm: 'efficient frontier|tangency portfolio|minimum-variance|capital market line|security market line|risk tolerance'
+}).map(([t, r]) => [t, RegExp(`(?<![\\w-])(?:${r})(?![\\w-])`, 'gi')]));
 const hasKw = (w, k) => w.includes(` ${k} `) || w.includes(` ${k}s `) || w.includes(` ${k}es `);
 const strong = k => (/[ -]/.test(k) ? 2.2 : 1.2);
 // Trả về môn, mảng kiến thức và mức chắc chắn. Khi có only, chỉ xét các mảng của môn đó.
@@ -15,6 +28,7 @@ function classify(level, text, only) {
   const w = words(text), tot = {}, mod = {};
   if (level === 'cfa1') {
     for (const m of MODS) { if (only && m.t !== only) continue; const s = m.kw.reduce((a, k) => a + (hasKw(w, k) ? strong(k) : 0), 0); if (s) { mod[m.id] = s; tot[m.t] = (tot[m.t] || 0) + s; } }
+    for (const [t, r] of Object.entries(CUE)) { if (only) break; const n = new Set((text.match(r) || []).map(x => x.toLowerCase())).size; if (n) tot[t] = (tot[t] || 0) + n * 2; }
     for (const [t, k] of Object.entries(KWVI)) for (const x of k.split('|')) if (hasKw(w, x)) tot[t] = (tot[t] || 0) + strong(x);
   }
   for (const [t, k] of Object.entries(KW[level] || {})) { const n = k.split(' ').filter(x => hasKw(w, x)).length; if (n) tot[t] = (tot[t] || 0) + n * (level === 'cfa1' ? .5 : 1); }

@@ -190,7 +190,7 @@ const RE_POS = /of the above|of these|the above|tất cả (?:các )?(?:đáp á
 const relabel = (s, q, o) => (s && o ? s.replace(RE_REF, (m, a, x, b, y) => { const i = (x || y).charCodeAt(0) - 65; return i < q.options.length ? (a ?? b) + posL(q, o, i) : m; }) : s);
 // Câu có phương án nhắc tới nhau (cả A và B, tất cả đáp án trên) thì giữ nguyên thứ tự phương án
 function canMix(q) {
-  const both = v => (v && typeof v === 'object' ? [v.vi, v.en].filter(Boolean).join('\n') : v || ''), op = q.options.map(o => o.text).join('\n'), ex = [q.explanation, q.trap, ...q.options.map(o => o.why)].map(both).join('\n'), rest = ex.replace(RE_REF, ' ');
+  const both = v => (v && typeof v === 'object' ? [v.vi, v.en].filter(Boolean).join('\n') : v || '').replace(/[IVX]+\([A-G]\)/g, 'Rule'), op = q.options.map(o => o.text).join('\n'), ex = [q.explanation, q.trap, ...q.options.map(o => o.why)].map(both).join('\n'), rest = ex.replace(RE_REF, ' ');
   return q.options.length > 1 && !RE_POS.test(op) && !RE_LET.test(op) && !RE_LET.test(rest) && !(rest !== ex && RE_LET.test(q.stem));
 }
 const mixOpts = q => (canMix(q) ? { o: shuffle(q.options.map((_, i) => i)) } : {});
