@@ -23,7 +23,8 @@
   },
   "promo": { "name": "Ưu đãi năm mới 2027", "until": "2027-01-31T23:59", "prices": { "old_cfa": 199000, "y26_cfa": 299000, "pro_cfa_l1": 450000 }, "bonus": {} },
   "exams": { "cfa1": { "2702": "2027-02-28", "2705": "2027-05-17", "2708": "2027-08-22", "2711": "2027-11-19" } },
-  "rev": 5,
+  "early": { "cfa2": { "price": 350000, "slots": 10, "left": 10 }, "cfa3": { "price": 400000, "slots": 10, "left": 10 } },
+  "rev": 6,
   "refundDays": 14,
   "publicKey": {
     "kty": "EC",

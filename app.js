@@ -11,11 +11,13 @@ const CONFIG = {
     demo: { level: 'cfa1', free: true, sessions: [[10, 15]] }
   }
 };
+// demo.html: bản xem thử giao diện học viên, dữ liệu lưu riêng, không nhận đơn
+const DEMO = /\/demo(\.html)?$/.test(location.pathname), dk = k => (DEMO ? 'demo_' + k : k);
 const KEY = { db: 'pm2_db', user: 'pm2_user', theme: 'pm2_theme', lang: 'pm2_lang', exam: 'pm2_exam_', prac: 'pm2_practice' };
 
 /* ================= 2. TIỆN ÍCH ================= */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast(L('Không lưu được: bộ nhớ trình duyệt đã đầy hoặc bị chặn.', 'Could not save: browser storage is full or blocked.')); return false; } }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+const LS = { get(k) { try { return JSON.parse(localStorage.getItem(dk(k))); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(dk(k), JSON.stringify(v)); return true; } catch (e) { toast(L('Không lưu được: bộ nhớ trình duyệt đã đầy hoặc bị chặn.', 'Could not save: browser storage is full or blocked.')); return false; } }, del(k) { try { localStorage.removeItem(dk(k)); } catch (e) {} } };
 let lang = LS.get(KEY.lang) || 'vi';
 const L = (vi, en) => (lang === 'vi' ? vi : en);
 const LO = o => (o ? (typeof o === 'string' ? o : o[lang] || o.vi || o.en || '') : '');
@@ -59,7 +61,14 @@ async function initDB() {
   for (const k of ['pageNotes', 'known', 'lastPage', 'plans', 'goal', 'mnotes']) db[k] ||= {};
   me = db.users.find(u => u.id === LS.get(KEY.user)) || null;
   for (const x of db.users) syncPlan(x);
-  lockDemo(); buildBank();
+  lockDemo(); buildBank(); if (DEMO) demoUser();
+}
+function demoUser() { // học viên mẫu kèm vài bài làm mẫu để trang Kết quả có số liệu
+  me = db.users.find(u => u.id === 'u-xem'); if (me) return buildBank();
+  me = { id: 'u-xem', name: 'Học viên Demo', email: 'demo@example.com', salt: 'x', hash: '-', role: 'student', plan: 'free', planUntil: null }; db.users.push(me); buildBank();
+  const q = bank.filter(x => x.level === 'cfa1' && x.is_free && !x.exam && x.topic !== 'other'), now = Date.now();
+  [[9, 5], [5, 4], [1, 3]].forEach(([ago, bad], n) => { const items = q.filter((_, i) => i % 3 === n).slice(0, 20).map((x, i) => { const ok = (i * 7 + n) % 10 >= bad; return { id: x.id, topic: x.topic, c: ok ? x.answer : (x.answer + 1) % x.options.length, ok, sec: 55 + (i * 13 + n * 9) % 70 }; }); if (items.length) db.attempts.push({ id: 'demo' + n, userId: me.id, level: 'cfa1', mode: 'practice', seconds: items.reduce((s, x) => s + x.sec, 0), correct: items.filter(x => x.ok).length, total: items.length, title: L('Bài mẫu ', 'Sample ') + (n + 1), items, score: pct(items.filter(x => x.ok).length, items.length), startedAt: now - ago * 864e5 - 18e5, finishedAt: now - ago * 864e5 }); });
+  LS.set(KEY.user, me.id); save();
 }
 const save = () => LS.set(KEY.db, db);
 function buildBank() {
@@ -115,7 +124,7 @@ function shell(body, page) {
     <div class="row" style="gap:8px">${me ? `<select class="fld hs" style="width:auto;min-height:42px;font-size:.88rem" data-c="lvl" aria-label="${L('Chương trình', 'Programme')}">${opt(Object.entries(CONFIG.levels).map(([k, l]) => [k, l.name]), ui.level)}</select>` : ''}<button class="btn ic sm" data-a="lang" aria-label="${L('Switch to English', 'Chuyển sang tiếng Việt')}">${lang === 'vi' ? 'EN' : 'VI'}</button>
       <button class="btn ic hs" data-a="theme" aria-label="${L('Đổi giao diện sáng hoặc tối', 'Toggle dark mode')}">${ico('sun-moon')}</button>
       ${me ? `<button class="btn s" data-a="account"><span class="uname">${esc(me.name.split(' ').pop())}</span> <span class="tag ${planActive(me) || isAdmin() ? 'ok' : ''}">${isAdmin() ? 'Admin' : planActive(me) ? 'Pro' : 'Free'}</span></button>` : `<button class="btn s" data-a="login">${L('Đăng nhập', 'Sign in')}</button><button class="btn pri s hs" data-a="auth" data-v="register">${L('Đăng ký', 'Register')}</button>`}
-      <button class="btn ic menu" data-a="nav" aria-label="Menu" aria-expanded="${ui.nav}">${ico(ui.nav ? 'x' : 'menu')}</button></div></div></header>${promoBar(page)}${me && page !== "import" && page !== "guide" && !ui.newsOff ? `<div class="news noprint"><div class="wrap"><span class="tag blue">${L("Mới", "New")}</span><span class="grow"><b>${L("Kế hoạch 7 ngày từ điểm yếu của bạn.", "A 7-day plan from your weak areas.")}</b> <span class="hs">${L("Thi xong là có.", "Ready after each exam.")}</span></span><button class="btn s" data-a="go" data-v="dashboard/plan">${L("Xem", "Open")}</button><button class="btn ic" style="border:0;background:none" data-a="newsOff" aria-label="${L("Đóng thông báo", "Dismiss")}">${ico("x")}</button></div></div>` : ""}${body}`;
+      <button class="btn ic menu" data-a="nav" aria-label="Menu" aria-expanded="${ui.nav}">${ico(ui.nav ? 'x' : 'menu')}</button></div></div></header>${DEMO ? `<div class="demobar noprint"><span><b>${L('Bản demo.', 'Demo.')}</b> ${L('Bạn đang xem giao diện học viên với kết quả mẫu.', 'You are viewing the student interface with sample results.')}</span><a class="btn s" href="./">${L('Về trang chính thức', 'Go to the main site')}</a></div>` : ''}${promoBar(page)}${me && page !== "import" && page !== "guide" && !ui.newsOff ? `<div class="news noprint"><div class="wrap"><span class="tag blue">${L("Mới", "New")}</span><span class="grow"><b>${L("Kế hoạch 7 ngày từ điểm yếu của bạn.", "A 7-day plan from your weak areas.")}</b> <span class="hs">${L("Thi xong là có.", "Ready after each exam.")}</span></span><button class="btn s" data-a="go" data-v="dashboard/plan">${L("Xem", "Open")}</button><button class="btn ic" style="border:0;background:none" data-a="newsOff" aria-label="${L("Đóng thông báo", "Dismiss")}">${ico("x")}</button></div></div>` : ""}${body}`;
 }
 const foot = () => `<footer class="foot"><div class="wrap grid g2"><div><span class="logo" style="color:#fff">Pass<i>M</i><span style="color:#94A3B8">${CONFIG.suffix}</span></span><p class="mt1">${live() ? L('Luyện thi CFA Level I, II, III theo đúng điểm yếu của bạn.', 'Study CFA Level I, II and III where it counts.') : L('Bản demo. Dữ liệu chỉ lưu trong trình duyệt của bạn, và không có khoản thanh toán nào được thực hiện.', 'Demo version. Data stays in your browser and no payment is ever taken.')}</p><p class="mt1 flinks"><a href="/thi-thu-cfa-level-1/">${L('Thi thử CFA Level I', 'Free CFA Level I test')}</a><a href="/luyen-thi-cfa-level-1/">${L('Lộ trình CFA Level I', 'CFA Level I guide')}</a><a href="https://www.facebook.com/profile.php?id=61598003638449" target="_blank" rel="noopener">Facebook</a><a href="#/pricing">${L('B\u1ea3ng gi\u00e1', 'Pricing')}</a><a href="#/orders">${L('\u0110\u01a1n h\u00e0ng', 'Orders')}</a><a href="#/terms">${L('\u0110i\u1ec1u kho\u1ea3n', 'Terms')}</a><a href="#/privacy">${L('Quy\u1ec1n ri\u00eang t\u01b0', 'Privacy')}</a></p></div>
   <p>${L('PassM Edu hoạt động độc lập, không liên kết với CFA Institute hay Prometric. CFA® và Chartered Financial Analyst® là nhãn hiệu của CFA Institute.', 'PassM Edu is independent and is not affiliated with CFA Institute or Prometric. CFA® and Chartered Financial Analyst® are trademarks of CFA Institute.')}</p></div></footer>`;
@@ -128,7 +137,7 @@ function render() {
   document.documentElement.classList.toggle('exam-on', page === 'exam' && !shut);
   if (page === 'exam' && !shut) return X.open();
   const pages = { '': landing, pricing, learn, practice, mocks, dashboard, review, admin, formulas, library, read, cards, import: adminOnly(importPage), guide: adminOnly(guide), ...EXTRA_PAGES };
-  const fn = shut ? signGate : !me && page === 'pricing' ? landing : pages[page] || landing;
+  const fn = shut || DEMO && page === 'admin-key' ? signGate : !me && page === 'pricing' ? landing : pages[page] || landing;
   $('#app').innerHTML = shell(fn === landing ? landing() : `<main class="wrap">${fn(a, b)}</main>`, page === 'review' ? 'dashboard' : page === 'formulas' ? 'learn' : page === 'read' ? 'library' : page === 'import' || page === 'guide' ? (isAdmin() ? 'admin' : 'mocks') : page) + foot() + `<button class="fab noprint" data-a="help">${ico('circle-help')}${L('Trợ giúp', 'Help')}</button><a class="fab fb noprint" href="${esc(fbLink())}" target="_blank" rel="noopener" aria-label="${L('Nhắn tin Facebook', 'Message on Facebook')}">${ico('message-circle')}${L('Nhắn tin Facebook', 'Facebook')}</a>`;
   icons();
   if (key) $(key)?.focus({ preventScroll: true });

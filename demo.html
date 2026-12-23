@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bản demo | PassM Edu</title>
+</head>
+<body>
+<p style="padding:60px 20px;text-align:center;font-family:system-ui,sans-serif">Đang mở bản demo…</p>
+<script>
+// Dùng lại đúng index.html nên bản demo luôn giống trang chính thức
+fetch('index.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw Error(r.status); return r.text(); }).then(function (t) {
+  t = t.replace(/<title>[^<]*<\/title>/, '<title>Bản demo | PassM Edu</title><meta name="robots" content="noindex">');
+  document.open(); document.write(t); document.close();
+}).catch(function () { document.querySelector('p').textContent = 'Không mở được bản demo. Hãy tải lại trang.'; });
+</script>
+</body>
+</html>
