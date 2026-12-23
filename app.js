@@ -64,17 +64,17 @@ async function initDB() {
 }
 const save = () => LS.set(KEY.db, db);
 function buildBank() {
-  const base = [...DATA.questions, ...window.GENERATED_QUESTIONS].filter(q => !db.custom[q.id]);
+  const base = [...DATA.questions, ...window.GENERATED_QUESTIONS, ...PUB.questions].filter(q => !db.custom[q.id]);
   const gone = new Set(db.deleted);
   bank = [...Object.values(db.custom), ...base].filter(q => !gone.has(q.id) && (!q.owner || q.shared || q.owner === ownerId()));
   for (const q of bank) q.required_plan = q.is_free ? 'free' : CONFIG.levels[q.level].plan;
-  byId = new Map([...DATA.questions, ...window.GENERATED_QUESTIONS, ...Object.values(db.custom)].map(q => [q.id, q]));
+  byId = new Map([...DATA.questions, ...window.GENERATED_QUESTIONS, ...PUB.questions, ...Object.values(db.custom)].map(q => [q.id, q]));
 }
 const isAdmin = () => me?.role === 'admin';
 const planActive = u => !!u && activeSubs(u).length > 0;
 const covers = (u, plan, level, scope = 'any') => plan === 'free' || u?.role === 'admin' || hasScope(u, level, scope);
 const adminOnly = fn => (...a) => isAdmin() ? fn(...a) : `<h1>${L('Khu vực dành cho quản trị viên', 'Administrators only')}</h1><p class="mut mt1" style="max-width:60ch">${L('Chỉ quản trị viên được nhập đề và tài liệu. Bạn vẫn thi, luyện và đọc tài liệu có sẵn như bình thường.', 'Only administrators can add papers and materials. You can still sit exams, practise and read what is available.')}</p><div class="row wrapx mt2"><button class="btn pri" data-a="go" data-v="mocks">${L('Xem đề thi', 'View exams')}</button>${me ? '' : `<button class="btn" data-a="login">${L('Đăng nhập', 'Sign in')}</button>`}</div>`;
-const canUse = q => covers(me, q.required_plan, q.level, 'bank');
+const canUse = q => covers(me, q.required_plan, q.level, q.exam ? setScope(q) : 'bank');
 const isPro = (level, scope = 'study') => covers(me, CONFIG.levels[level].plan, level, scope);
 const topics = level => DATA.topics[level];
 const topicOf = (level, id) => topics(level).find(t => t.id === id) || { id, name: id, weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] };
@@ -134,7 +134,7 @@ const TOUR = () => [
   ['Flashcard', 'cards', L('Nhớ công thức', 'Remember formulas'), L('Lật thẻ theo Topic, đánh dấu thẻ đã nhớ và tự thêm thẻ của bạn.', 'Flip cards by Topic, mark what you know and add your own.'), `<div style="text-align:center;padding:26px 0"><p class="mut">Modified duration</p>${math('D_{mod}=\\frac{D_{mac}}{1+y/m}', true)}</div>`],
   [L('Kết quả', 'Results'), 'dashboard', L('Biết phải ôn gì', 'Know what to revise'), L('Điểm và tốc độ theo Topic, kèm nút luyện ngay phần yếu nhất.', 'Score and pace by Topic, with a one-click drill for the weakest.'), [['Ethics', 82, 'ok'], ['Equity', 61, 'warn'], ['Fixed Income', 43, 'bad']].map(([n, v, c]) => `<div style="margin-bottom:16px"><div class="row btw sm"><span>${n}</span><b>${v}%</b></div><div class="trk"><b class="c-${c}" style="width:${v}%"></b></div></div>`).join('') + `<p class="mut sm">${L('Số liệu minh họa.', 'Sample figures.')}</p>`]
 ];
-const monthPick = () => `<div class="row" role="group" aria-label="${L('Thời hạn', 'Duration')}" style="gap:6px">${[3, 6, 12].map(m => `<button class="btn s ${ui.months === m ? 'on' : ''}" data-a="months" data-v="${m}" aria-pressed="${ui.months === m}">${m} ${L('tháng', 'months')}</button>`).join('')}</div>`;
+const monthPick = () => !planIds().some(k => Object.keys(CONFIG.plans[k].price).length > 1) ? '' : `<div class="row" role="group" aria-label="${L('Thời hạn', 'Duration')}" style="gap:6px">${[3, 6, 12].map(m => `<button class="btn s ${ui.months === m ? 'on' : ''}" data-a="months" data-v="${m}" aria-pressed="${ui.months === m}">${m} ${L('tháng', 'months')}</button>`).join('')}</div>`;
 
 /* ================= 6. ĐĂNG NHẬP ================= */
 function auth(mode) {
@@ -234,11 +234,11 @@ const canSee = o => o.shared || o.owner === ownerId();
 function mockDef(k) {
   const m = CONFIG.mocks[k];
   if (m) return { k, level: m.level, free: m.free, title: mockInfo(k)[0], sub: mockInfo(k)[1], ses: m.sessions, breakMin: m.breakMin || 0 };
-  const e = db.exams.find(x => x.id === k && canSee(x));
-  return e && { k, e, level: e.level, free: e.free, title: e.name, sub: e.src, ses: e.sessions.map(s => [s.ids.length, s.min]), breakMin: e.breakMin };
+  const e = allExams().find(x => x.id === k);
+  return e && { k, e, level: e.level, free: e.free, title: e.name, sub: e.pub ? L(e.sessions.length > 1 ? 'Hai phiên, có lời giải' : 'Một phiên, có lời giải', e.sessions.length > 1 ? 'Two sessions with solutions' : 'One session with solutions') : e.src + (PUB.exams.some(x => x.id === e.id) ? '' : L(', chưa đăng lên website', ', not published')), ses: e.sessions.map(s => [s.ids.length, s.min]), breakMin: e.breakMin };
 }
-const mockOpen = m => m.free || isPro(m.level, 'mock') || (m.e && m.e.owner === ownerId());
-const allMocks = () => [...Object.keys(CONFIG.mocks).filter(k => k !== 'demo'), ...db.exams.filter(canSee).map(e => e.id)].map(mockDef);
+const mockOpen = m => m.free || isPro(m.level, m.e ? setScope(m.e) : 'mock') || (m.e && m.e.owner === ownerId());
+const allMocks = () => [...Object.keys(CONFIG.mocks).filter(k => k !== 'demo'), ...allExams().map(e => e.id)].map(mockDef);
 function examRow(m) {
   const n = m.ses.reduce((s, x) => s + x[0], 0), min = m.ses.reduce((s, x) => s + x[1], 0), ok = mockOpen(m), last = myAttempts().find(a => a.examKey === m.k);
   return `<div class="exam"><div><h3 style="font-size:1.08rem;overflow-wrap:anywhere">${esc(m.title)}</h3><p class="mut sm" style="overflow-wrap:anywhere">${esc(m.sub)}</p></div><span class="num"><b>${n}</b> ${L('câu', 'Q')}</span><span class="num"><b>${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}</b> ${L('giờ', 'h')}</span>
@@ -247,13 +247,12 @@ function examRow(m) {
     <span class="row" style="gap:6px"><button class="btn s ${ok ? 'pri' : ''}" data-a="mock" data-v="${m.k}">${ok ? L('Vào thi', 'Start') : ico('lock') + L('Mở khóa', 'Unlock')}</button>${m.e && m.e.owner === ownerId() ? `<button class="btn ic dan" data-a="exDel" data-v="${m.k}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(m.title)}">${ico('trash-2')}</button>` : ''}</span></div>`;
 }
 function mocks() {
-  const saved = X.saved(), l = allMocks().filter(m => m.level === ui.level), a = l.filter(m => !m.e), b = l.filter(m => m.e), more = isAdmin() || b.length, src = more ? ui.msrc : 'sys';
-  const block = (t, list, empty) => `<h2 class="mt3">${t}</h2><div class="card list mt1">${list.map(examRow).join('') || empty}</div>`;
+  const saved = X.saved(), l = allMocks().filter(m => m.level === ui.level);
   return `<div class="row wrapx btw"><div><h1>${L('Thi thử', 'Mock exams')}</h1><p class="mut mt1">${L('Mỗi đề gồm một hoặc hai phiên. Nộp xong, bạn xem lại được từng câu.', 'Each paper has one or two sessions. Review every question after submission.')}</p></div>${isAdmin() ? `<button class="btn pri" data-a="go" data-v="import">${ico('upload')}${L('Tải đề PDF, Excel', 'Upload PDF or Excel')}</button>` : ''}</div>
   ${saved ? `<div class="note warn mt2 row wrapx btw"><span><b>${esc(saved.title)}</b> ${L('đang làm dở', 'is unfinished')}</span><span class="row"><button class="btn s dan" data-a="xDrop">${L('Bỏ bài', 'Discard')}</button><button class="btn s pri" data-a="go" data-v="exam">${L('Tiếp tục', 'Resume')}</button></span></div>` : ''}
-  <div class="row wrapx mt3" style="gap:10px 24px">${levelTabs()}${more ? `<div class="row wrapx" style="gap:6px" role="group" aria-label="${L('Nguồn đề', 'Source')}">${[['all', L('Tất cả', 'All')], ['sys', L('Đề PassM', 'PassM papers')], ['up', L('Đề bổ sung', 'Added papers')]].map(([v, t]) => `<button class="btn s ${src === v ? 'on' : ''}" data-a="msrc" data-v="${v}" aria-pressed="${src === v}">${t}</button>`).join('')}</div>` : ''}</div>
-  ${src !== 'up' ? block(L('Đề PassM', 'PassM papers'), a, '') : ''}${src !== 'sys' ? block(L('Đề bổ sung', 'Added papers'), b, `<div style="padding:26px 20px"><p class="mut">${L('Chưa có đề nào. Tải một file PDF hoặc Excel để tạo đề đầu tiên.', 'No papers yet. Upload a PDF or Excel file to create one.')}</p></div>`) : ''}
-  <p class="mut sm mt2" style="max-width:70ch">${L('Đề PassM trộn từ ngân hàng demo còn nhỏ: Full Mock có nhiều câu tính toán cùng dạng với số liệu khác nhau, và Ethics chỉ ở mức tối thiểu 10%.', 'PassM papers draw on a small demo bank: the Full Mock has many calculation variants and Ethics sits at the 10% minimum.')}</p>`;
+  <div class="row wrapx mt3" style="gap:10px 24px">${levelTabs()}${mockFilters(l)}</div>
+  ${mockSections(l, ui.msrc)}
+  <p class="mut sm mt2" style="max-width:70ch">${L('Đề PassM lấy từ ngân hàng câu hỏi còn nhỏ: Full Mock có nhiều câu tính toán cùng dạng với số liệu khác nhau, và Ethics chỉ ở mức tối thiểu 10%.', 'PassM papers draw on a small bank: the Full Mock has many calculation variants and Ethics sits at the 10% minimum.')}</p>`;
 }
 function startDlg(k) {
   if (k) { const m = mockDef(k); if (!m) return; ui.st = { k, inst: false, min: m.ses[0][1] }; }
@@ -460,9 +459,9 @@ function review(id) {
 /* ================= 13. QUẢN TRỊ ================= */
 function admin(sub = 'questions') {
   if (!isAdmin()) return `<h1>${L('Bạn không có quyền xem trang này', 'You do not have access to this page')}</h1>`;
-  const tabs = [['questions', L('Câu hỏi', 'Questions')], ['upload', L('Nhập tài liệu', 'Uploads')], ['billing', L('C\u1ea5p m\u00e3 k\u00edch ho\u1ea1t', 'Activation codes')], ['settings', L('C\u00e0i \u0111\u1eb7t b\u00e1n h\u00e0ng', 'Sales settings')], ['users', L('Học viên', 'Users')], ['stats', L('Doanh thu và thống kê', 'Revenue and stats')]];
+  const tabs = [['questions', L('Câu hỏi', 'Questions')], ['publish', L('Đăng đề', 'Publish')], ['upload', L('Nhập tài liệu', 'Uploads')], ['billing', L('C\u1ea5p m\u00e3 k\u00edch ho\u1ea1t', 'Activation codes')], ['settings', L('C\u00e0i \u0111\u1eb7t b\u00e1n h\u00e0ng', 'Sales settings')], ['users', L('Học viên', 'Users')], ['stats', L('Doanh thu và thống kê', 'Revenue and stats')]];
   if (!tabs.some(t => t[0] === sub)) sub = 'questions';
-  return `<h1>${L('Quản trị', 'Admin')}</h1><div class="row wrapx mt2" style="gap:6px">${tabs.map(([k, n]) => `<button class="btn s ${sub === k ? 'on' : ''}" data-a="go" data-v="admin/${k}">${n}</button>`).join('')}</div><div class="mt3">${{ questions: aQuestions, upload: aUpload, users: aUsers, stats: aStats, billing: aBilling, settings: aSettings }[sub]()}</div>`;
+  return `<h1>${L('Quản trị', 'Admin')}</h1><div class="row wrapx mt2" style="gap:6px">${tabs.map(([k, n]) => `<button class="btn s ${sub === k ? 'on' : ''}" data-a="go" data-v="admin/${k}">${n}</button>`).join('')}</div><div class="mt3">${{ questions: aQuestions, publish: aPublish, upload: aUpload, users: aUsers, stats: aStats, billing: aBilling, settings: aSettings }[sub]()}</div>`;
 }
 function aUpload() {
   return `<div class="grid g2">${[['import', 'file-spreadsheet', L('Đề thi', 'Exam papers'), L('Nhập đề PDF, Excel, CSV hoặc TXT vào phòng thi.', 'Add PDF, Excel, CSV or TXT papers to the exam room.'), L('Nhập đề thi', 'Add a paper'), L(`${db.exams.length} đề đã nhập`, `${db.exams.length} papers added`)], ['library', 'upload', L('Tài liệu', 'Materials'), L('Tải sách, note và công thức PDF vào tủ tài liệu.', 'Add PDF books, notes and formulas to the library.'), L('Tải tài liệu', 'Add materials'), L(`${db.docs.length} tài liệu đã tải`, `${db.docs.length} documents added`)]].map(([v, i, t, d, b, n]) => `<div class="card"><h2>${t}</h2><p class="mut mt1">${d}</p><p class="sm mt1">${n}</p><button class="btn pri mt2" data-a="go" data-v="${v}">${ico(i)}${b}</button></div>`).join('')}</div><p class="mut sm mt2" style="max-width:70ch">${L('Chỉ quản trị viên thấy mục này. Trong bản demo, file bạn nhập chỉ nằm trong trình duyệt này, học viên trên máy khác chưa thấy.', 'Only administrators see this. In the demo, files stay in this browser and are not visible on other devices.')}</p>`;
@@ -567,7 +566,7 @@ const A = {
   bm(v) { const l = db.bookmarks[ownerId()] ||= []; const i = l.indexOf(v); if (i < 0) l.push(v); else l.splice(i, 1); save(); render(); },
   rf(v) { ui.rf = v; ui.ri = 0; render(); }, ri(v) { ui.ri = +v; render(); },
   mock(k) {
-    needLogin(() => { const m = mockDef(k); if (!m) return go('mocks'); if (!mockOpen(m)) return upgrade(CONFIG.levels[m.level].plan, L('Đề này thuộc gói Pro.', 'This mock is part of Pro.'));
+    needLogin(() => { const m = mockDef(k); if (!m) return go('mocks'); if (!mockOpen(m)) return upgrade(m.e ? paperPlan(m.e) : CONFIG.levels[m.level].plan, L('Đề này nằm trong gói trả phí.', 'This paper is part of a paid plan.')); if (!paperReady(m)) return ask(L('Chưa mở được đề này', 'This paper is not open yet'), L('Máy này chưa có khóa mở đề. Hãy nhập lại mã kích hoạt PassM Edu đã gửi.', 'This device does not have the paper key. Enter your activation code again.'), L('Nhập mã', 'Enter code'), () => go('activate'));
       if (X.saved()) return ask(L('Bỏ bài đang dở?', 'Discard unfinished exam?'), L('Bạn đang có một bài thi chưa nộp. Bắt đầu đề mới sẽ xóa bài đó.', 'You have an unsubmitted exam. Starting a new one deletes it.'), L('Xóa và bắt đầu đề mới', 'Delete and start new'), () => startDlg(k), true); startDlg(k); });
   },
   tour(v) { ui.tour = +v; render(); }, msrc(v) { ui.msrc = v; render(); }, newsOff() { ui.newsOff = true; render(); }, stInst(v) { ui.st.inst = !!+v; startDlg(); }, stMin(v) { ui.st.min = +v; startDlg(); },
@@ -631,7 +630,7 @@ addEventListener('hashchange', () => { if (parts()[0] !== 'exam' && X.s) { X.sav
 async function boot() {
   try {
     const r = await fetch('questions.json'); if (!r.ok) throw Error('HTTP ' + r.status);
-    DATA = await r.json(); for (const k in DATA.topics) DATA.topics[k].push({ id: 'other', name: 'Chưa phân loại', weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] }); patchTopics(); await loadSite(); await initDB(); render(); if (new URLSearchParams(location.search).get('thu')) { history.replaceState(null, '', location.pathname + location.hash); A.demoRoom(); }
+    DATA = await r.json(); for (const k in DATA.topics) DATA.topics[k].push({ id: 'other', name: 'Chưa phân loại', weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] }); patchTopics(); await loadSite(); await initDB(); await loadPapers(); render(); if (new URLSearchParams(location.search).get('thu')) { history.replaceState(null, '', location.pathname + location.hash); A.demoRoom(); }
   } catch (e) {
     console.error(e);
     $('#app').innerHTML = '<p style="padding:60px 20px;text-align:center">Không tải được dữ liệu câu hỏi. Hãy kiểm tra mạng rồi tải lại trang. Nếu bạn mở file trực tiếp từ máy, hãy dùng địa chỉ web thay vì mở file.</p>';

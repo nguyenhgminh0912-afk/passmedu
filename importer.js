@@ -134,7 +134,7 @@ function finish(r, level, file, name) {
   for (const q of r.qs) { q.stem = money(q.stem.trim()); q.options = q.options.map(o => money(o.trim())); q.ex = money((q.ex || '').trim()); if (q.v && !q.v.done) { q.v.text = money(q.v.text); q.v.done = 1; } q.guess = !q.topic; if (q.guess) { const c = classify(level, q.stem + ' ' + q.options.join(' ') + ' ' + (q.los || '')); q.topic = c.t; q.sure = c.sure; } }
   const parts_ = new Set(r.qs.map(q => q.part)).size, two = parts_ === 2 || r.qs.length === 180;
   const perQ = level === 'aa' ? 3.6 : 1.5, first = parts_ === 2 ? r.qs.filter(q => q.part === r.qs[0].part).length : two ? Math.ceil(r.qs.length / 2) : r.qs.length;
-  IM = { qs: r.qs, level, file: r.pdf ? file : null, name: name.replace(/\.[^.]+$/, ''), src: r.pdf ? 'PDF' : 'Excel', two, first, min: Math.max(1, Math.round(first * perQ)), showSrc: !!r.pdf && !inline && !!keyPages || !!r.pdf && !inline, only: false, shown: 40 };
+  IM = { set: '2026', qs: r.qs, level, file: r.pdf ? file : null, name: name.replace(/\.[^.]+$/, ''), src: r.pdf ? 'PDF' : 'Excel', two, first, min: Math.max(1, Math.round(first * perQ)), showSrc: !!r.pdf && !inline && !!keyPages || !!r.pdf && !inline, only: false, shown: 40 };
   if (/\.csv$/i.test(name)) IM.src = 'CSV';
 }
 function importPage() {
@@ -159,7 +159,7 @@ function importCheck() {
   ${l.length > IM.shown ? `<div style="padding:14px 18px"><button class="btn full" data-a="imMore">${L(`Xem thêm (${l.length - IM.shown} câu)`, `Show more (${l.length - IM.shown})`)}</button></div>` : ''}</div></div>
   <form data-s="impSave" class="card stack" novalidate style="position:sticky;top:80px"><h2>${L('Cài đặt đề', 'Paper settings')}</h2><div><label class="lab" for="is-n">${L('Tên đề', 'Name')}</label><input id="is-n" name="name" class="fld" value="${esc(IM.name)}" data-i="imSet"></div>
   <div class="grid g2"><div><label class="lab" for="is-s">${L('Số phiên', 'Sessions')}</label><select id="is-s" name="two" class="fld" data-c="imTwo">${opt([['', '1'], ['1', '2']], IM.two ? '1' : '')}</select></div><div><label class="lab" for="is-m">${L('Phút mỗi phiên', 'Minutes each')}</label><input id="is-m" name="min" type="number" min="1" max="600" class="fld" value="${IM.min}" data-i="imSet"></div></div>
-  ${IM.two ? `<div><label class="lab" for="is-f">${L('Số câu của phiên 1', 'Questions in session 1')}</label><input id="is-f" name="first" type="number" class="fld" min="1" max="${IM.qs.length - 1}" value="${IM.first}" data-i="imSet"></div>` : ''}${audience()}
+  ${IM.two ? `<div><label class="lab" for="is-f">${L('Số câu của phiên 1', 'Questions in session 1')}</label><input id="is-f" name="first" type="number" class="fld" min="1" max="${IM.qs.length - 1}" value="${IM.first}" data-i="imSet"></div>` : ''}${setField()}${audience().replace('value="pro"', 'value="pro" selected')}
   ${IM.file ? `<label class="row" style="align-items:flex-start"><input type="checkbox" name="showSrc" ${IM.showSrc ? 'checked' : ''} data-i="imSet" style="width:20px;height:20px;flex:none;margin-top:3px"><span>${L('Cho mở trang PDF gốc khi thi', 'Allow the original page during the exam')}<span class="mut sm" style="display:block">${L('Hữu ích khi có bảng hoặc hình. Tắt nếu trang đề có in đáp án.', 'Useful for tables and figures. Turn off if the page shows answers.')}</span></span></label>` : ''}
   ${guess ? `<p class="mut sm">${L(`Topic của ${guess} câu do hệ thống đoán từ khóa. Sửa lại nếu sai để biểu đồ chính xác.`, `Topics for ${guess} questions were guessed from keywords. Correct them for accurate charts.`)}</p>` : ''}
   <p class="err" role="alert"></p><button class="btn pri full" name="go" value="1">${L('Lưu và vào phòng thi', 'Save and enter exam')}</button><button class="btn full" name="go" value="">${L('Chỉ lưu đề', 'Save only')}</button></form></div>`;
@@ -169,7 +169,7 @@ function saveExam(d) {
   const old = [db.exams.length, Object.keys(db.custom).length];
   IM.qs.forEach((q, i) => { db.custom[ids[i]] = { id: ids[i], exam: id, owner: me.id, shared: aud.shared, level: IM.level, topic: q.topic, los: q.los || '', difficulty: q.diff || 'medium', is_free: aud.free, stem: q.stem, options: q.options.map(text => ({ text })), answer: q.answer, ...(q.ex ? { explanation: { vi: q.ex, en: '' } } : {}), ...(q.v ? { vignette: q.v.text, group: id + q.v.id } : {}), ...(IM.file ? { file: id, page: q.page } : {}) }; });
   const mk = l => ({ min: +d.min, ids: l });
-  db.exams.push({ id, name: d.name.trim(), level: IM.level, owner: me.id, ...aud, sessions: IM.two ? [mk(ids.slice(0, first)), mk(ids.slice(first))] : [mk(ids)], breakMin: IM.two ? 30 : 0, src: `${IM.src}, ${me.name}`, file: IM.file ? id : null, showSrc: !!d.showSrc, ts: Date.now() });
+  db.exams.push({ id, name: d.name.trim(), level: IM.level, owner: me.id, set: d.set || '', ...aud, sessions: IM.two ? [mk(ids.slice(0, first)), mk(ids.slice(first))] : [mk(ids)], breakMin: IM.two ? 30 : 0, src: `${IM.src}, ${me.name}`, file: IM.file ? id : null, showSrc: !!d.showSrc, ts: Date.now() });
   if (!save()) { db.exams.length = old[0]; ids.forEach(k => delete db.custom[k]); return null; }
   return id;
 }
@@ -229,6 +229,6 @@ Object.assign(S, {
     if (!d.name.trim()) return err(f, L('Hãy đặt tên đề.', 'Enter a name.')); if (!(+d.min >= 1 && +d.min <= 600)) return err(f, L('Số phút cần từ 1 đến 600.', 'Minutes must be 1 to 600.')); if (IM.two && !(+d.first >= 1 && +d.first < IM.qs.length)) return err(f, L('Số câu của phiên 1 chưa hợp lệ.', 'Invalid number of questions in session 1.'));
     const file = IM.file, id = saveExam(d); if (!id) return;
     if (file) try { await Files.put(id, file); } catch (e) { db.exams.at(-1).file = null; db.exams.at(-1).showSrc = false; for (const k in db.custom) if (db.custom[k].exam === id) delete db.custom[k].file; save(); toast(L('Đã lưu đề, nhưng không đủ chỗ lưu file PDF gốc.', 'Saved, but there was no room for the source PDF.')); }
-    buildBank(); IM = null; ui.msrc = 'all'; go('mocks'); if (by) A.mock(id); else toast(L('Đã lưu đề vào mục Đề bổ sung.', 'Saved under Added papers.'));
+    buildBank(); IM = null; ui.msrc = 'all'; go('mocks'); if (by) A.mock(id); else { go('admin/publish'); toast(L('Đã lưu đề trên máy này. Đăng lên website để học viên thấy.', 'Saved on this device. Publish it so students can see it.')); }
   }
 });
