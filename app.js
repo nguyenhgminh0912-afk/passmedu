@@ -2,22 +2,21 @@
 /* ================= 1. HẰNG SỐ ================= */
 const CONFIG = {
   brand: 'PassM', suffix: 'Edu', mps: 70, borderline: 50, targetSec: 90, minScreen: 900,
-  levels: { cfa1: { name: 'CFA Level I', plan: 'pro_cfa_l1' }, cfa2: { name: 'CFA Level II', plan: 'pro_cfa_l2' }, cfa3: { name: 'CFA Level III', plan: 'pro_cfa_l3' } },
+  levels: { cfa1: { name: 'CFA Level I', plan: 'pro_cfa_l1' }, aa: { name: 'ACCA AA (F8)', plan: 'pro_acca' } },
   plans: {}, coupons: {}, // billing.js + site-config.json
   mocks: {
     full: { level: 'cfa1', free: false, sessions: [[90, 135], [90, 135]], breakMin: 30 },
     half: { level: 'cfa1', free: false, sessions: [[30, 45]] },
     mini: { level: 'cfa1', free: true, sessions: [[20, 30]] },
+    aa: { level: 'aa', free: false, sessions: [[15, 54]] },
     demo: { level: 'cfa1', free: true, sessions: [[10, 15]] }
   }
 };
-// demo.html: bản xem thử giao diện học viên, dữ liệu lưu riêng, không nhận đơn
-const DEMO = /\/demo(\.html)?$/.test(location.pathname), dk = k => (DEMO ? 'demo_' + k : k);
 const KEY = { db: 'pm2_db', user: 'pm2_user', theme: 'pm2_theme', lang: 'pm2_lang', exam: 'pm2_exam_', prac: 'pm2_practice' };
 
 /* ================= 2. TIỆN ÍCH ================= */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const LS = { get(k) { try { return JSON.parse(localStorage.getItem(dk(k))); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(dk(k), JSON.stringify(v)); return true; } catch (e) { toast(L('Không lưu được: bộ nhớ trình duyệt đã đầy hoặc bị chặn.', 'Could not save: browser storage is full or blocked.')); return false; } }, del(k) { try { localStorage.removeItem(dk(k)); } catch (e) {} } };
+const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast(L('Không lưu được: bộ nhớ trình duyệt đã đầy hoặc bị chặn.', 'Could not save: browser storage is full or blocked.')); return false; } }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
 let lang = LS.get(KEY.lang) || 'vi';
 const L = (vi, en) => (lang === 'vi' ? vi : en);
 const LO = o => (o ? (typeof o === 'string' ? o : o[lang] || o.vi || o.en || '') : '');
@@ -61,20 +60,13 @@ async function initDB() {
   for (const k of ['pageNotes', 'known', 'lastPage', 'plans', 'goal', 'mnotes']) db[k] ||= {};
   me = db.users.find(u => u.id === LS.get(KEY.user)) || null;
   for (const x of db.users) syncPlan(x);
-  lockDemo(); buildBank(); if (DEMO) demoUser();
-}
-function demoUser() { // học viên mẫu kèm vài bài làm mẫu để trang Kết quả có số liệu
-  me = db.users.find(u => u.id === 'u-xem'); if (me) return buildBank();
-  me = { id: 'u-xem', name: 'Học viên Demo', email: 'demo@example.com', salt: 'x', hash: '-', role: 'student', plan: 'free', planUntil: null }; db.users.push(me); buildBank();
-  const q = bank.filter(x => x.level === 'cfa1' && x.is_free && !x.exam && x.topic !== 'other'), now = Date.now();
-  [[9, 5], [5, 4], [1, 3]].forEach(([ago, bad], n) => { const items = q.filter((_, i) => i % 3 === n).slice(0, 20).map((x, i) => { const ok = (i * 7 + n) % 10 >= bad; return { id: x.id, topic: x.topic, c: ok ? x.answer : (x.answer + 1) % x.options.length, ok, sec: 55 + (i * 13 + n * 9) % 70 }; }); if (items.length) db.attempts.push({ id: 'demo' + n, userId: me.id, level: 'cfa1', mode: 'practice', seconds: items.reduce((s, x) => s + x.sec, 0), correct: items.filter(x => x.ok).length, total: items.length, title: L('Bài mẫu ', 'Sample ') + (n + 1), items, score: pct(items.filter(x => x.ok).length, items.length), startedAt: now - ago * 864e5 - 18e5, finishedAt: now - ago * 864e5 }); });
-  LS.set(KEY.user, me.id); save();
+  lockDemo(); buildBank();
 }
 const save = () => LS.set(KEY.db, db);
 function buildBank() {
   const base = [...DATA.questions, ...window.GENERATED_QUESTIONS, ...PUB.questions].filter(q => !db.custom[q.id]);
   const gone = new Set(db.deleted);
-  bank = [...Object.values(db.custom), ...base].filter(q => CONFIG.levels[q.level] && !gone.has(q.id) && (!q.owner || q.shared || q.owner === ownerId()));
+  bank = [...Object.values(db.custom), ...base].filter(q => !gone.has(q.id) && (!q.owner || q.shared || q.owner === ownerId()));
   for (const q of bank) q.required_plan = q.is_free ? 'free' : CONFIG.levels[q.level].plan;
   byId = new Map([...DATA.questions, ...window.GENERATED_QUESTIONS, ...PUB.questions, ...Object.values(db.custom)].map(q => [q.id, q]));
 }
@@ -87,7 +79,7 @@ const isPro = (level, scope = 'study') => covers(me, CONFIG.levels[level].plan, 
 const topics = level => DATA.topics[level];
 const topicOf = (level, id) => topics(level).find(t => t.id === id) || { id, name: id, weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] };
 const ownerId = () => me?.id || 'guest';
-const myAttempts = level => db.attempts.filter(a => a.userId === ownerId() && CONFIG.levels[a.level] && (!level || a.level === level)).sort((a, b) => b.finishedAt - a.finishedAt);
+const myAttempts = level => db.attempts.filter(a => a.userId === ownerId() && (!level || a.level === level)).sort((a, b) => b.finishedAt - a.finishedAt);
 const marks = () => db.bookmarks[ownerId()] || [];
 const planName = u => u.role === 'admin' ? 'Admin' : planActive(u) ? CONFIG.plans[u.plan].name : 'Free';
 
@@ -102,46 +94,37 @@ function weakest(stats) { const s = stats.filter(t => t.n >= 3); return (s.lengt
 /* ================= 4. KHUNG TRANG ================= */
 const ui = { nav: false, level: 'cfa1', pf: { topic: 'all', diff: 'all', status: 'all', n: 10, mode: 'tutor' }, months: 6, rf: 'all', rt: 'all', ri: 0, aq: '', al: 'all', an: 40, pay: null, tour: 0, msrc: 'all', newsOff: false, st: null, lib: 'all', card: 0, back: false };
 let P = LS.get(KEY.prac); // phiên luyện tập đang làm
-if (P && !CONFIG.levels[P.level]) P = null; // phiên của chương trình đã bỏ
-// Người chưa đăng nhập chỉ thấy trang chủ và các trang mua gói, điều khoản
-const OPEN_PAGES = ['', 'pricing', 'checkout', 'order', 'orders', 'activate', 'terms', 'privacy', 'admin-key'];
-const HIDDEN_PAGES = ['mocks', 'practice', 'cards', 'library', 'read', 'learn', 'formulas', 'dashboard', 'review', 'exam', 'admin', 'import', 'guide'];
-const gated = page => !me && HIDDEN_PAGES.includes(page);
-const FB = 'https://www.facebook.com/profile.php?id=61598003638449', fbLink = () => SITE.contact.facebook || FB;
 const parts = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-function go(path) { ui.nav = false; if (gated(path.split('/')[0])) return needLogin(() => go(path)); const h = '#/' + path; if (location.hash === h) { render(); toTop(); } else location.hash = h; }
-const toTop = () => { scrollTo(0, 0); if (!me && parts()[0] === 'pricing') document.getElementById('s-price')?.scrollIntoView(); };
-const signGate = () => `<div style="max-width:620px"><h1>${L('Phần này dành cho học viên', 'For registered students')}</h1><p class="mut mt1">${L('Đề thi, Practice Pack, flashcard, tài liệu và lộ trình chỉ mở cho tài khoản đã đăng ký. Đăng ký miễn phí, mất chưa đến một phút.', 'Exams, Practice Pack, flashcards, library and curriculum are open to registered accounts only. Registration is free.')}</p><div class="row wrapx mt3"><button class="btn pri" data-a="loginHere" data-v="register">${L('Đăng ký miễn phí', 'Register free')}</button><button class="btn" data-a="loginHere">${L('Đăng nhập', 'Sign in')}</button><button class="btn" data-a="go" data-v="">${L('Về trang chủ', 'Home')}</button></div></div>`;
+function go(path) { ui.nav = false; const h = '#/' + path; if (location.hash === h) { render(); scrollTo(0, 0); } else location.hash = h; }
 let afterLogin = null;
 function needLogin(next) { if (me) return next(); afterLogin = next; auth('login'); }
 
 const logo = `<span class="logo">Pass<i>M</i><span>${CONFIG.suffix}</span></span>`;
 function shell(body, page) {
-  const nav = !me ? [['', L('Trang chủ', 'Home')], ['pricing', L('Bảng giá', 'Pricing')]] : [['mocks', L('Thi thử', 'Mock exams')], ['practice', 'Practice Pack'], ['cards', 'Flashcard'], ['library', L('Tài liệu', 'Library')], ['learn', L('Lộ trình', 'Curriculum')], ['dashboard', L('Kết quả', 'Results')], ['pricing', L('Bảng giá', 'Pricing')]];
+  const nav = [['mocks', L('Thi thử', 'Mock exams')], ['practice', 'Practice Pack'], ['cards', 'Flashcard'], ['library', L('Tài liệu', 'Library')], ['learn', L('Lộ trình', 'Curriculum')], ['dashboard', L('Kết quả', 'Results')], ['pricing', L('Bảng giá', 'Pricing')]];
   if (isAdmin()) nav.push(['admin', L('Quản trị', 'Admin')]);
   return `<header class="top"><div class="wrap"><a href="#/" aria-label="PassM Edu">${logo}</a>
     <nav class="nav ${ui.nav ? 'open' : ''}">${nav.map(([id, n]) => `<button data-a="go" data-v="${id}" class="${page === id ? 'on' : ''}" ${page === id ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav>
-    <div class="row" style="gap:8px">${me ? `<select class="fld hs" style="width:auto;min-height:42px;font-size:.88rem" data-c="lvl" aria-label="${L('Chương trình', 'Programme')}">${opt(Object.entries(CONFIG.levels).map(([k, l]) => [k, l.name]), ui.level)}</select>` : ''}<button class="btn ic sm" data-a="lang" aria-label="${L('Switch to English', 'Chuyển sang tiếng Việt')}">${lang === 'vi' ? 'EN' : 'VI'}</button>
+    <div class="row" style="gap:8px"><select class="fld hs" style="width:auto;min-height:42px;font-size:.88rem" data-c="lvl" aria-label="${L('Chương trình', 'Programme')}">${opt(Object.entries(CONFIG.levels).map(([k, l]) => [k, l.name]), ui.level)}</select><button class="btn ic sm" data-a="lang" aria-label="${L('Switch to English', 'Chuyển sang tiếng Việt')}">${lang === 'vi' ? 'EN' : 'VI'}</button>
       <button class="btn ic hs" data-a="theme" aria-label="${L('Đổi giao diện sáng hoặc tối', 'Toggle dark mode')}">${ico('sun-moon')}</button>
-      ${me ? `<button class="btn s" data-a="account"><span class="uname">${esc(me.name.split(' ').pop())}</span> <span class="tag ${planActive(me) || isAdmin() ? 'ok' : ''}">${isAdmin() ? 'Admin' : planActive(me) ? 'Pro' : 'Free'}</span></button>` : `<button class="btn s" data-a="login">${L('Đăng nhập', 'Sign in')}</button><button class="btn pri s hs" data-a="auth" data-v="register">${L('Đăng ký', 'Register')}</button>`}
-      <button class="btn ic menu" data-a="nav" aria-label="Menu" aria-expanded="${ui.nav}">${ico(ui.nav ? 'x' : 'menu')}</button></div></div></header>${DEMO ? `<div class="demobar noprint"><span><b>${L('Bản demo.', 'Demo.')}</b> ${L('Bạn đang xem giao diện học viên với kết quả mẫu.', 'You are viewing the student interface with sample results.')}</span><a class="btn s" href="./">${L('Về trang chính thức', 'Go to the main site')}</a></div>` : ''}${promoBar(page)}${me && page !== "import" && page !== "guide" && !ui.newsOff ? `<div class="news noprint"><div class="wrap"><span class="tag blue">${L("Mới", "New")}</span><span class="grow"><b>${L("Kế hoạch 7 ngày từ điểm yếu của bạn.", "A 7-day plan from your weak areas.")}</b> <span class="hs">${L("Thi xong là có.", "Ready after each exam.")}</span></span><button class="btn s" data-a="go" data-v="dashboard/plan">${L("Xem", "Open")}</button><button class="btn ic" style="border:0;background:none" data-a="newsOff" aria-label="${L("Đóng thông báo", "Dismiss")}">${ico("x")}</button></div></div>` : ""}${body}`;
+      ${me ? `<button class="btn s" data-a="account"><span class="uname">${esc(me.name.split(' ').pop())}</span> <span class="tag ${planActive(me) || isAdmin() ? 'ok' : ''}">${isAdmin() ? 'Admin' : planActive(me) ? 'Pro' : 'Free'}</span></button>` : `<button class="btn pri s" data-a="login">${L('Đăng nhập', 'Sign in')}</button>`}
+      <button class="btn ic menu" data-a="nav" aria-label="Menu" aria-expanded="${ui.nav}">${ico(ui.nav ? 'x' : 'menu')}</button></div></div></header>${page !== "import" && page !== "guide" && !ui.newsOff ? `<div class="news noprint"><div class="wrap"><span class="tag blue">${L("Mới", "New")}</span><span class="grow"><b>${L("Kế hoạch 7 ngày từ điểm yếu của bạn.", "A 7-day plan from your weak areas.")}</b> <span class="hs">${L("Thi xong là có.", "Ready after each exam.")}</span></span><button class="btn s" data-a="go" data-v="dashboard/plan">${L("Xem", "Open")}</button><button class="btn ic" style="border:0;background:none" data-a="newsOff" aria-label="${L("Đóng thông báo", "Dismiss")}">${ico("x")}</button></div></div>` : ""}${body}`;
 }
-const foot = () => `<footer class="foot"><div class="wrap grid g2"><div><span class="logo" style="color:#fff">Pass<i>M</i><span style="color:#94A3B8">${CONFIG.suffix}</span></span><p class="mt1">${live() ? L('Luyện thi CFA Level I, II, III theo đúng điểm yếu của bạn.', 'Study CFA Level I, II and III where it counts.') : L('Bản demo. Dữ liệu chỉ lưu trong trình duyệt của bạn, và không có khoản thanh toán nào được thực hiện.', 'Demo version. Data stays in your browser and no payment is ever taken.')}</p><p class="mt1 flinks"><a href="/thi-thu-cfa-level-1/">${L('Thi thử CFA Level I', 'Free CFA Level I test')}</a><a href="/luyen-thi-cfa-level-1/">${L('Lộ trình CFA Level I', 'CFA Level I guide')}</a><a href="https://www.facebook.com/profile.php?id=61598003638449" target="_blank" rel="noopener">Facebook</a><a href="#/pricing">${L('B\u1ea3ng gi\u00e1', 'Pricing')}</a><a href="#/orders">${L('\u0110\u01a1n h\u00e0ng', 'Orders')}</a><a href="#/terms">${L('\u0110i\u1ec1u kho\u1ea3n', 'Terms')}</a><a href="#/privacy">${L('Quy\u1ec1n ri\u00eang t\u01b0', 'Privacy')}</a></p></div>
-  <p>${L('PassM Edu hoạt động độc lập, không liên kết với CFA Institute hay Prometric. CFA® và Chartered Financial Analyst® là nhãn hiệu của CFA Institute.', 'PassM Edu is independent and is not affiliated with CFA Institute or Prometric. CFA® and Chartered Financial Analyst® are trademarks of CFA Institute.')}</p></div></footer>`;
+const foot = () => `<footer class="foot"><div class="wrap grid g2"><div><span class="logo" style="color:#fff">Pass<i>M</i><span style="color:#94A3B8">${CONFIG.suffix}</span></span><p class="mt1">${live() ? L('H\u1ecdc CFA v\u00e0 ACCA theo \u0111\u00fang \u0111i\u1ec3m y\u1ebfu c\u1ee7a b\u1ea1n.', 'Study CFA and ACCA where it counts.') : L('Bản demo. Dữ liệu chỉ lưu trong trình duyệt của bạn, và không có khoản thanh toán nào được thực hiện.', 'Demo version. Data stays in your browser and no payment is ever taken.')}</p><p class="mt1 flinks"><a href="/thi-thu-cfa-level-1/">${L('Thi thử CFA Level I', 'Free CFA Level I test')}</a><a href="/luyen-thi-cfa-level-1/">${L('Lộ trình CFA Level I', 'CFA Level I guide')}</a><a href="/luyen-thi-acca-aa/">ACCA AA</a><a href="https://www.facebook.com/profile.php?id=61598003638449" target="_blank" rel="noopener">Facebook</a><a href="#/pricing">${L('B\u1ea3ng gi\u00e1', 'Pricing')}</a><a href="#/orders">${L('\u0110\u01a1n h\u00e0ng', 'Orders')}</a><a href="#/terms">${L('\u0110i\u1ec1u kho\u1ea3n', 'Terms')}</a><a href="#/privacy">${L('Quy\u1ec1n ri\u00eang t\u01b0', 'Privacy')}</a></p></div>
+  <p>${L('PassM Edu hoạt động độc lập, không liên kết với CFA Institute, ACCA hay Prometric. CFA® và Chartered Financial Analyst® là nhãn hiệu của CFA Institute.', 'PassM Edu is independent and is not affiliated with CFA Institute, ACCA or Prometric. CFA® and Chartered Financial Analyst® are trademarks of CFA Institute.')}</p></div></footer>`;
 
 function render() {
   if (!DATA) return;
   const [page = '', a, b] = parts(), act = document.activeElement?.dataset, key = act?.a ? `[data-a="${act.a}"]${act.v !== undefined ? `[data-v="${CSS.escape(act.v)}"]` : ''}` : '';
   document.documentElement.lang = lang;
-  const shut = gated(page);
-  document.documentElement.classList.toggle('exam-on', page === 'exam' && !shut);
-  if (page === 'exam' && !shut) return X.open();
+  document.documentElement.classList.toggle('exam-on', page === 'exam');
+  if (page === 'exam') return X.open();
   const pages = { '': landing, pricing, learn, practice, mocks, dashboard, review, admin, formulas, library, read, cards, import: adminOnly(importPage), guide: adminOnly(guide), ...EXTRA_PAGES };
-  const fn = shut || DEMO && page === 'admin-key' ? signGate : !me && page === 'pricing' ? landing : pages[page] || landing;
-  $('#app').innerHTML = shell(fn === landing ? landing() : `<main class="wrap">${fn(a, b)}</main>`, page === 'review' ? 'dashboard' : page === 'formulas' ? 'learn' : page === 'read' ? 'library' : page === 'import' || page === 'guide' ? (isAdmin() ? 'admin' : 'mocks') : page) + foot() + `<button class="fab noprint" data-a="help">${ico('circle-help')}${L('Trợ giúp', 'Help')}</button><a class="fab fb noprint" href="${esc(fbLink())}" target="_blank" rel="noopener" aria-label="${L('Nhắn tin Facebook', 'Message on Facebook')}">${ico('message-circle')}${L('Nhắn tin Facebook', 'Facebook')}</a>`;
+  const fn = pages[page] || landing;
+  $('#app').innerHTML = shell(fn === landing ? landing() : `<main class="wrap">${fn(a, b)}</main>`, page === 'review' ? 'dashboard' : page === 'formulas' ? 'learn' : page === 'read' ? 'library' : page === 'import' || page === 'guide' ? (isAdmin() ? 'admin' : 'mocks') : page) + foot() + `<button class="fab noprint" data-a="help">${ico('circle-help')}${L('Trợ giúp', 'Help')}</button>`;
   icons();
   if (key) $(key)?.focus({ preventScroll: true });
-  if (page === 'read' && !shut) Reader.mount(a);
+  if (page === 'read') Reader.mount(a);
 }
 
 /* ================= 5. TRANG CHỦ & BẢNG GIÁ ================= */
@@ -173,20 +156,19 @@ const levelTabs = () => `<div class="row" style="gap:6px" role="group" aria-labe
 function learn(level, topic) {
   if (CONFIG.levels[level]) { ui.level = level; if (topic) return topicPage(level, topic); }
   const lv = ui.level, st = Object.fromEntries(byTopic(myAttempts(lv).flatMap(a => a.items)).map(s => [s.id, s]));
-  return `<div class="row wrapx btw"><div><h1>${L('Lộ trình', 'Curriculum')}</h1><p class="mut mt1">${L('Đọc Key Notes, xem công thức, rồi luyện câu hỏi của Topic đó.', 'Read the Key Notes, review formulas, then drill that Topic.')}</p></div>${levelTabs()}</div>${lvSoon(lv)}
+  const soon = lv === 'cfa1' ? [['Level II', 'Item sets (vignettes)'], ['Level III', 'Item sets, constructed response']] : [['Applied Knowledge', 'BT, MA, FA'], ['Applied Skills', 'LW, PM, TX, FR, FM'], ['Strategic Professional', 'SBL, SBR, AFM, APM, ATX, AAA']];
+  return `<div class="row wrapx btw"><div><h1>${L('Lộ trình', 'Curriculum')}</h1><p class="mut mt1">${L('Đọc Key Notes, xem công thức, rồi luyện câu hỏi của Topic đó.', 'Read the Key Notes, review formulas, then drill that Topic.')}</p></div>${levelTabs()}</div>
   <div class="card list mt3">${topics(lv).filter(t => t.weight[1]).map(t => { const n = bank.filter(q => q.level === lv && q.topic === t.id).length, s = st[t.id]; return `<button class="row full" style="padding:15px 20px" data-a="go" data-v="learn/${lv}/${t.id}"><span class="grow"><b>${t.name}</b><span class="mut sm" style="display:block">${L('Trọng số', 'Weight')} ${t.weight[0]}–${t.weight[1]}%, ${n} ${L('câu hỏi', 'questions')}</span></span>${s ? `<span class="tag ${band(s.score)[0]}">${s.score}%</span>` : `<span class="mut sm hs">${L('Chưa làm', 'Not started')}</span>`}${ico('chevron-right')}</button>`; }).join('')}</div>
-  ${topics(lv).some(t => t.formulas.length) ? `<div class="row wrapx mt2"><button class="btn" data-a="go" data-v="formulas/${lv}">${ico('sigma')}Formula Sheet</button></div>` : ''}`;
+  <div class="row wrapx mt2"><button class="btn" data-a="go" data-v="formulas/${lv}">${ico('sigma')}Formula Sheet</button></div>
+  <h2 class="mt4">${L('Sắp mở', 'Coming next')}</h2><div class="card list mt2">${soon.map(([a, b]) => `<div class="row wrapx btw" style="padding:14px 20px"><b>${a}</b><span class="mut">${b}</span></div>`).join('')}</div>`;
 }
-// Cấp độ chưa có nội dung thì nói rõ, không để trang trống
-const lvEmpty = lv => !bank.some(q => q.level === lv) && !allExams().some(e => e.level === lv);
-const lvSoon = lv => lvEmpty(lv) ? `<div class="note mt3"><b>${CONFIG.levels[lv].name} ${L('đang được biên soạn.', 'is in preparation.')}</b> ${L('Đề và câu hỏi sẽ hiện ở đây ngay khi PassM Edu đăng. Cấu trúc môn và tỷ trọng bên dưới lấy theo công bố của CFA Institute.', 'Papers and questions appear here as soon as they are published. Topics and weights follow CFA Institute.')}</div>` : '';
 const formulaRows = t => t.formulas.length ? t.formulas.map(([n, f]) => `<div style="padding:12px 0;border-top:1px solid var(--line)"><p class="sm mut">${n}</p>${math(f, true)}</div>`).join('') : `<p class="mut">${L('Topic này không có công thức.', 'This Topic has no formulas.')}</p>`;
-const lockBox = (level, text) => !canSell(CONFIG.levels[level].plan) ? `<div class="note"><b>${CONFIG.levels[level].name}</b>: ${L('phần này đang được biên soạn, chưa mở bán.', 'this part is in preparation and not on sale yet.')}</div>` : `<div class="note"><p class="b row" style="gap:8px">${ico('lock')}${text}</p><button class="btn pri s mt2" data-a="up" data-v="${CONFIG.levels[level].plan}">${L('Xem gói Pro', 'See Pro plans')}</button></div>`;
+const lockBox = (level, text) => `<div class="note"><p class="b row" style="gap:8px">${ico('lock')}${text}</p><button class="btn pri s mt2" data-a="up" data-v="${CONFIG.levels[level].plan}">${L('Xem gói Pro', 'See Pro plans')}</button></div>`;
 function topicPage(level, id) {
   const t = topicOf(level, id), qs = bank.filter(q => q.level === level && q.topic === id), open = qs.filter(canUse).length;
   return `<button class="link" data-a="go" data-v="learn/${level}">← ${CONFIG.levels[level].name}</button><h1 class="mt1">${t.name}</h1><p class="mut mt1">${L('Trọng số đề thi', 'Exam weight')} ${t.weight[0]}–${t.weight[1]}%</p>
-  <div class="grid split mt3"><div class="card"><h2>Key Notes</h2>${t.notes[lang].length ? `<ul class="mt2">${t.notes[lang].map(n => `<li style="padding:10px 0;border-top:1px solid var(--line)">${tex(n)}</li>`).join('')}</ul>` : `<p class="mut mt1">${L('Note của môn này đang được biên soạn.', 'Notes for this Topic are in preparation.')}</p>`}</div>
-  <div class="card"><h2>${L('Luyện câu hỏi', 'Practice questions')}</h2><p class="mut mt1">${L(`Bạn mở được ${open}/${qs.length} câu.`, `You can access ${open} of ${qs.length} questions.`)}</p><button class="btn pri full mt2" data-a="drill" data-v="${level}/${id}" ${qs.length ? '' : 'disabled'}>${L('Luyện Topic này', 'Practise this Topic')}</button></div></div>
+  <div class="grid split mt3"><div class="card"><h2>Key Notes</h2><ul class="mt2">${t.notes[lang].map(n => `<li style="padding:10px 0;border-top:1px solid var(--line)">${tex(n)}</li>`).join('')}</ul></div>
+  <div class="card"><h2>${L('Luyện câu hỏi', 'Practice questions')}</h2><p class="mut mt1">${L(`Bạn mở được ${open}/${qs.length} câu.`, `You can access ${open} of ${qs.length} questions.`)}</p><button class="btn pri full mt2" data-a="drill" data-v="${level}/${id}">${L('Luyện Topic này', 'Practise this Topic')}</button></div></div>
   <div class="card mt2"><div class="row wrapx btw"><h2>${L('Tài liệu PDF', 'PDF materials')}</h2>${isAdmin() ? `<button class="btn s" data-a="upDoc" data-v="${level}/${id}">${ico('upload')}${L('Tải note lên', 'Upload note')}</button>` : ''}</div>${topicDocs(level, id)}</div><div class="card mt2"><h2 style="margin-bottom:12px">${L('Công thức', 'Formulas')}</h2>${t.free || isPro(level) || !t.formulas.length ? formulaRows(t) : lockBox(level, L('Công thức của Topic này thuộc gói Pro.', 'Formulas for this Topic are part of Pro.'))}</div>`;
 }
 function formulas(level = 'cfa1') {
@@ -267,14 +249,14 @@ function endPractice() {
 }
 
 /* ================= 10. DANH SÁCH ĐỀ ================= */
-const mockInfo = k => ({ full: ['Full Mock', L('Hai phiên, nghỉ 30 phút giữa giờ', 'Two sessions, 30-minute break')], half: ['Half-Mock', L('Một phiên ngắn', 'One short session')], mini: ['Mini-Mock', L('Bài thử nhanh', 'Quick test')], demo: [L('Đề mẫu', 'Sample exam'), L('10 câu, 15 phút', '10 questions, 15 minutes')] }[k]);
+const mockInfo = k => ({ full: ['Full Mock', L('Hai phiên, nghỉ 30 phút giữa giờ', 'Two sessions, 30-minute break')], half: ['Half-Mock', L('Một phiên ngắn', 'One short session')], mini: ['Mini-Mock', L('Bài thử nhanh', 'Quick test')], aa: ['AA Section A', L('Có một tình huống', 'Includes a case')], demo: [L('Đề mẫu', 'Sample exam'), L('10 câu, 15 phút', '10 questions, 15 minutes')] }[k]);
 const canSee = o => o.shared || o.owner === ownerId();
 // Gộp đề có sẵn và đề tải lên về cùng một dạng
 function mockDef(k) {
   const m = CONFIG.mocks[k];
   if (m) return { k, level: m.level, free: m.free, title: mockInfo(k)[0], sub: mockInfo(k)[1], ses: m.sessions, breakMin: m.breakMin || 0 };
   const e = allExams().find(x => x.id === k);
-  return e && { k, e, level: e.level, free: e.free, title: e.name, sub: e.pub ? L(e.sessions.length > 1 ? 'Hai phiên, có lời giải' : 'Một phiên, có lời giải', e.sessions.length > 1 ? 'Two sessions with solutions' : 'One session with solutions') : e.src + (PUB.exams.some(x => x.id === e.id) ? '' : L(', chưa đăng lên website', ', not published')), ses: e.sessions.map(s => [s.ids.length, s.min]), breakMin: e.breakMin };
+  return e && { k, e, level: e.level, free: e.free, title: e.name, sub: e.pub || PUB.exams.some(x => x.id === e.id) ? L(e.sessions.length > 1 ? 'Hai phiên, có lời giải' : 'Một phiên, có lời giải', e.sessions.length > 1 ? 'Two sessions with solutions' : 'One session with solutions') : e.src + (PUB.exams.some(x => x.id === e.id) ? '' : L(', chưa đăng lên website', ', not published')), ses: e.sessions.map(s => [s.ids.length, s.min]), breakMin: e.breakMin };
 }
 const mockOpen = m => m.free || isPro(m.level, m.e ? setScope(m.e) : 'mock') || (m.e && m.e.owner === ownerId());
 const allMocks = () => [...Object.keys(CONFIG.mocks).filter(k => k !== 'demo'), ...allExams().map(e => e.id)].map(mockDef);
@@ -289,9 +271,9 @@ function mocks() {
   const saved = X.saved(), l = allMocks().filter(m => m.level === ui.level);
   return `<div class="row wrapx btw"><div><h1>${L('Thi thử', 'Mock exams')}</h1><p class="mut mt1">${L('Mỗi đề gồm một hoặc hai phiên. Mỗi lần thi, câu hỏi và đáp án được xáo trộn lại để bạn nhớ kiến thức, không nhớ vị trí.', 'Each paper has one or two sessions. Questions and answers are reshuffled every attempt, so you learn the idea, not the position.')}</p></div>${isAdmin() ? `<button class="btn pri" data-a="go" data-v="import">${ico('upload')}${L('Tải đề PDF, Excel', 'Upload PDF or Excel')}</button>` : ''}</div>
   ${saved ? `<div class="note warn mt2 row wrapx btw"><span><b>${esc(saved.title)}</b> ${L('đang làm dở', 'is unfinished')}</span><span class="row"><button class="btn s dan" data-a="xDrop">${L('Bỏ bài', 'Discard')}</button><button class="btn s pri" data-a="go" data-v="exam">${L('Tiếp tục', 'Resume')}</button></span></div>` : ''}
-  <div class="row wrapx mt3" style="gap:10px 24px">${levelTabs()}${mockFilters(l)}</div>
-  ${lvSoon(ui.level)}${mockSections(l, ui.msrc)}
-  <p class="mut sm mt2" style="max-width:70ch" ${ui.level === 'cfa1' ? '' : 'hidden'}>${L('Đề PassM lấy từ ngân hàng câu hỏi còn nhỏ: Full Mock có nhiều câu tính toán cùng dạng với số liệu khác nhau, và Ethics chỉ ở mức tối thiểu 10%.', 'PassM papers draw on a small bank: the Full Mock has many calculation variants and Ethics sits at the 10% minimum.')}</p>`;
+  <div class="row wrapx mt3" style="gap:10px 24px">${levelTabs()}${ui.level === 'cfa1' ? '' : mockFilters(l)}</div>${ui.level === 'cfa1' ? yearCards(l) : ''}
+  ${mockSections(l, ui.msrc)}
+  <p class="mut sm mt2" style="max-width:70ch">${L('Đề PassM lấy từ ngân hàng câu hỏi còn nhỏ: Full Mock có nhiều câu tính toán cùng dạng với số liệu khác nhau, và Ethics chỉ ở mức tối thiểu 10%.', 'PassM papers draw on a small bank: the Full Mock has many calculation variants and Ethics sits at the 10% minimum.')}</p>`;
 }
 function startDlg(k) {
   if (k) { const m = mockDef(k); if (!m) return; ui.st = { k, inst: false, min: m.ses[0][1] }; }
@@ -321,7 +303,7 @@ function buildPaper(level, n, freeOnly, only) {
 const X = {
   s: null, run: false, last: 0, hl: false, drawer: false, pad: false, filter: 'all', padPos: null, co: -1,
   key: () => KEY.exam + ownerId(),
-  saved() { const s = LS.get(X.key()); return s && CONFIG.levels[s.level] ? s : null; },
+  saved() { return LS.get(X.key()); },
   save() { if (X.s) LS.set(X.key(), X.s); },
   create(k, o = {}) {
     const m = mockDef(k), total = m.ses.reduce((s, x) => s + x[0], 0), mix = o.mix ?? mixOn(), own = m.e && m.e.sessions.map(s => s.ids.map(id => byId.get(id)).filter(Boolean)).map(l => (mix ? mixQs(l) : l)), qs = own ? own.flat() : k === 'full' ? m.ses.flatMap(([n], i) => buildPaper(m.level, n, false, topics(m.level).map(t => t.id).filter(t => SES1.includes(t) === !i))) : buildPaper(m.level, total, m.free && !isPro(m.level, 'mock'));
@@ -573,14 +555,14 @@ function importForm() {
 }
 function aUsers() {
   return `<div class="card list">${db.users.map(u => { const l = db.attempts.filter(a => a.userId === u.id); return `<div class="row wrapx" style="padding:16px 20px"><div class="grow" style="min-width:210px"><b>${esc(u.name)}</b> <span class="tag ${planActive(u) || u.role === 'admin' ? 'ok' : ''}">${planName(u)}</span><p class="mut sm">${esc(u.email)}, ${l.length} ${L('lượt làm bài', 'attempts')}${planActive(u) ? `, ${L('đến', 'until')} ${day(u.planUntil)}` : ''}</p></div>
-    ${u.role === 'student' ? `<form data-s="grant" data-v="${u.id}" class="row wrapx" style="gap:6px"><select name="plan" class="fld" style="width:auto" aria-label="${L('Gói', 'Plan')}">${opt(Object.entries(CONFIG.plans).filter(([k, p]) => !p.hide || k === u.plan).map(([k, p]) => [k, p.name]), u.plan)}</select><select name="m" class="fld" style="width:auto" aria-label="${L('Thời hạn', 'Duration')}">${opt([['3', L('3 tháng', '3 months')], ['6', L('6 tháng', '6 months')], ['12', L('12 tháng', '12 months')]], '3')}</select><button class="btn s">${L('Cấp hoặc gia hạn', 'Grant or extend')}</button></form>${planActive(u) ? `<button class="btn s dan" data-a="revoke" data-v="${u.id}">${L('Thu hồi', 'Revoke')}</button>` : ''}` : ''}
+    ${u.role === 'student' ? `<form data-s="grant" data-v="${u.id}" class="row wrapx" style="gap:6px"><select name="plan" class="fld" style="width:auto" aria-label="${L('Gói', 'Plan')}">${opt(Object.entries(CONFIG.plans).map(([k, p]) => [k, p.name]), u.plan)}</select><select name="m" class="fld" style="width:auto" aria-label="${L('Thời hạn', 'Duration')}">${opt([['3', L('3 tháng', '3 months')], ['6', L('6 tháng', '6 months')], ['12', L('12 tháng', '12 months')]], '3')}</select><button class="btn s">${L('Cấp hoặc gia hạn', 'Grant or extend')}</button></form>${planActive(u) ? `<button class="btn s dan" data-a="revoke" data-v="${u.id}">${L('Thu hồi', 'Revoke')}</button>` : ''}` : ''}
     ${u.id !== me.id ? `<button class="btn s" data-a="role" data-v="${u.id}">${u.role === 'admin' ? L('Bỏ quyền Admin', 'Remove admin') : L('Gán Admin', 'Make admin')}</button>` : ''}</div>`; }).join('')}</div>`;
 }
 function aStats() {
   const rev = db.orders.reduce((s, o) => s + o.amount, 0), who = id => db.users.find(u => u.id === id)?.name || '–';
   return `<dl class="grid g3 kpi">${[[L('Doanh thu demo', 'Demo revenue'), vnd(rev)], [L('Đơn hàng', 'Orders'), db.orders.length], [L('Lượt làm bài', 'Attempts'), db.attempts.length]].map(([a, b]) => `<div class="card"><dt>${a}</dt><dd class="num">${b}</dd></div>`).join('')}</dl>
   ${Object.keys(CONFIG.levels).map(k => { const st = byTopic(db.attempts.filter(a => a.level === k).flatMap(a => a.items)); return st.length ? `<div class="card mt2"><h2 style="margin-bottom:14px">${L('Tỷ lệ đúng toàn hệ thống', 'Accuracy across users')}: ${CONFIG.levels[k].name}</h2>${topicChart(st, k)}</div>` : ''; }).join('')}
-  <h2 class="mt3">${L('Đơn hàng', 'Orders')}</h2>${db.orders.length ? `<div class="card scroll mt2"><table style="min-width:560px"><thead><tr><th>${L('Ngày', 'Date')}</th><th>${L('Học viên', 'User')}</th><th>${L('Gói', 'Plan')}</th><th>${L('Cách trả', 'Method')}</th><th class="r">${L('Số tiền', 'Amount')}</th></tr></thead><tbody>${db.orders.slice().reverse().map(o => `<tr><td class="num">${when(o.ts)}</td><td>${esc(who(o.userId))}</td><td>${CONFIG.plans[o.plan]?.name || o.plan}, ${oTerm(o)}</td><td>${o.method}</td><td class="r num">${vnd(o.amount)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="mut mt1">${L('Chưa có đơn hàng nào.', 'No orders yet.')}</p>`}`;
+  <h2 class="mt3">${L('Đơn hàng', 'Orders')}</h2>${db.orders.length ? `<div class="card scroll mt2"><table style="min-width:560px"><thead><tr><th>${L('Ngày', 'Date')}</th><th>${L('Học viên', 'User')}</th><th>${L('Gói', 'Plan')}</th><th>${L('Cách trả', 'Method')}</th><th class="r">${L('Số tiền', 'Amount')}</th></tr></thead><tbody>${db.orders.slice().reverse().map(o => `<tr><td class="num">${when(o.ts)}</td><td>${esc(who(o.userId))}</td><td>${CONFIG.plans[o.plan]?.name || o.plan}, ${o.months} ${L('tháng', 'months')}</td><td>${o.method}</td><td class="r num">${vnd(o.amount)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="mut mt1">${L('Chưa có đơn hàng nào.', 'No orders yet.')}</p>`}`;
 }
 const setPlan = (u, plan, m) => addSub(u, plan, m, uid('g'));
 
@@ -593,7 +575,7 @@ const A = {
   account() { modal(`${mhead(esc(me.name))}<p class="mut">${esc(me.email)}</p><p class="mt1">${L('Gói', 'Plan')}: <b>${planName(me)}</b>${planActive(me) ? `, ${L('đến', 'until')} ${day(me.planUntil)}` : ''}</p><div class="stack mt3"><button class="btn full" data-a="theme">${ico('sun-moon')}${L('Đổi sáng hoặc tối', 'Toggle dark mode')}</button>${isAdmin() ? '' : `<button class="btn full" data-a="acct" data-v="orders">${L('G\u00f3i v\u00e0 \u0111\u01a1n h\u00e0ng c\u1ee7a t\u00f4i', 'My plans and orders')}</button><button class="btn full" data-a="acct" data-v="pricing">${L('Nâng cấp hoặc gia hạn', 'Upgrade or extend')}</button>`}<button class="btn full" data-a="logout">${L('Đăng xuất', 'Sign out')}</button></div>`, 400); },
   logout() { X.save(); X.s = null; X.run = false; me = null; P = null; LS.del(KEY.prac); LS.del(KEY.user); IM = null; buildBank(); closeModal(); go(''); toast(L('Đã đăng xuất.', 'Signed out.')); },
   buy(v) { if (v === 'free') return me ? go('practice') : (afterLogin = null, auth('register')); upgrade(v); }, up: v => upgrade(v, L('Nội dung này thuộc gói Pro.', 'This content is part of Pro.')),
-  level(v) { ui.level = v; ui.pf.topic = ui.pt = ui.mt = 'all'; if (parts()[0] === 'learn') go('learn/' + v); else render(); }, learn: v => go('learn/' + v), print: () => print(),
+  level(v) { ui.level = v; ui.pf.topic = 'all'; if (parts()[0] === 'learn') go('learn/' + v); else render(); }, learn: v => go('learn/' + v), print: () => print(),
   guest() { const q = shuffle(bank.filter(x => x.level === 'cfa1' && x.is_free && !x.exam)), pick = [...q.filter(x => !x.generated).slice(0, 7), ...q.filter(x => x.generated).slice(0, 3)]; startPractice(shuffle(pick), 'tutor', 'Mini-quiz'); },
   drill(v) { const [lv, t] = v.split('/'); needLogin(() => { ui.level = lv; startPractice(drillSet(lv, t, 15), 'tutor', topicOf(lv, t).name); }); },
   mode(v) { ui.pf.mode = v; render(); }, mix(v) { LS.set('pm2_mix', +v); if ($('#dlg').open) startDlg(); else render(); },
@@ -664,12 +646,12 @@ addEventListener('keydown', e => {
 });
 $('#dlg').addEventListener('cancel', e => { if (X.s && !X.run) e.preventDefault(); }); // hộp hỏi tiếp tục cần một lựa chọn rõ ràng
 $('#dlg').addEventListener('close', () => { if (!me) afterLogin = null; });
-addEventListener('hashchange', () => { if (parts()[0] !== 'exam' && X.s) { X.save(); X.s = null; X.run = false; } render(); toTop(); });
+addEventListener('hashchange', () => { if (parts()[0] !== 'exam' && X.s) { X.save(); X.s = null; X.run = false; } render(); scrollTo(0, 0); });
 
 async function boot() {
   try {
     const r = await fetch('questions.json'); if (!r.ok) throw Error('HTTP ' + r.status);
-    DATA = await r.json(); for (const k in DATA.topics) DATA.topics[k].push({ id: 'other', name: 'Chưa phân loại', weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] }); patchTopics(); await loadSite(); await initDB(); await loadPapers(); render(); toTop(); if (new URLSearchParams(location.search).get('thu')) { history.replaceState(null, '', location.pathname + location.hash); A.demoRoom(); }
+    DATA = await r.json(); for (const k in DATA.topics) DATA.topics[k].push({ id: 'other', name: 'Chưa phân loại', weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] }); patchTopics(); await loadSite(); await initDB(); await loadPapers(); render(); if (new URLSearchParams(location.search).get('thu')) { history.replaceState(null, '', location.pathname + location.hash); A.demoRoom(); }
   } catch (e) {
     console.error(e);
     $('#app').innerHTML = '<p style="padding:60px 20px;text-align:center">Không tải được dữ liệu câu hỏi. Hãy kiểm tra mạng rồi tải lại trang. Nếu bạn mở file trực tiếp từ máy, hãy dùng địa chỉ web thay vì mở file.</p>';
