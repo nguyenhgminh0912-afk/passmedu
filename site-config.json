@@ -1,0 +1,8 @@
+{
+  "bank": { "bin": "", "account": "", "holder": "" },
+  "contact": { "email": "", "zalo": "", "facebook": "" },
+  "coupons": { "PASSM20": 20 },
+  "prices": {},
+  "refundDays": 0,
+  "publicKey": null
+}
