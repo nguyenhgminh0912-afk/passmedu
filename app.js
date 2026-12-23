@@ -142,7 +142,7 @@ function auth(mode) {
   modal(`${mhead(r ? L('Tạo tài khoản', 'Create account') : L('Đăng nhập', 'Sign in'))}<form data-s="${mode}" class="stack" novalidate>
     ${r ? `<div><label class="lab" for="a-n">${L('Họ và tên', 'Full name')}</label><input id="a-n" class="fld" name="name" autocomplete="name"></div>` : ''}
     <div><label class="lab" for="a-e">Email</label><input id="a-e" class="fld" name="email" type="email" autocomplete="email"></div>
-    <div><label class="lab" for="a-p">${L('Mật khẩu', 'Password')}</label><input id="a-p" class="fld" name="pw" type="password" autocomplete="${r ? 'new-password' : 'current-password'}">${r ? `<p class="mut sm mt1">${L('Ít nhất 8 ký tự. Đây là bản demo, đừng dùng mật khẩu thật của bạn.', 'At least 8 characters. This is a demo, so do not reuse a real password.')}</p>` : ''}</div>
+    <div><label class="lab" for="a-p">${L('Mật khẩu', 'Password')}</label><input id="a-p" class="fld" name="pw" type="password" autocomplete="${r ? 'new-password' : 'current-password'}">${r ? `<p class="mut sm mt1">${L('Ít nhất 8 ký tự. Đừng dùng lại mật khẩu của dịch vụ khác.', 'At least 8 characters. Do not reuse a password from another service.')}</p>` : ''}</div>
     <p class="err" role="alert"></p><button class="btn pri full">${r ? L('Tạo tài khoản', 'Create account') : L('Đăng nhập', 'Sign in')}</button></form>
     <p class="mut sm mt2" style="text-align:center">${r ? L('Đã có tài khoản?', 'Have an account?') : L('Chưa có tài khoản?', 'New here?')} <button class="link" data-a="auth" data-v="${r ? 'login' : 'register'}">${r ? L('Đăng nhập', 'Sign in') : L('Đăng ký miễn phí', 'Register free')}</button></p>`, 420);
 }

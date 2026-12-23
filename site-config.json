@@ -1,8 +1,48 @@
 {
-  "bank": { "bin": "", "account": "", "holder": "" },
-  "contact": { "email": "", "zalo": "", "facebook": "" },
-  "coupons": { "PASSM20": 20 },
-  "prices": {},
-  "refundDays": 0,
-  "publicKey": null
+  "bank": {
+    "bin": "970422",
+    "account": "0708605720",
+    "holder": "LE TUONG VY"
+  },
+  "contact": {
+    "email": "nguyenhgminh0912@gmail.com",
+    "zalo": "0921089927",
+    "facebook": ""
+  },
+  "coupons": {
+    "PASSM20": 20
+  },
+  "prices": {
+    "pro_cfa_l1": {
+      "3": 199000,
+      "6": 349000,
+      "12": 450000
+    },
+    "pro_acca": {
+      "3": 199000,
+      "6": 349000,
+      "12": 450000
+    },
+    "all_access": {
+      "3": 899000,
+      "6": 1490000,
+      "12": 2390000
+    },
+    "sprint_cfa": {
+      "1": 300000
+    },
+    "mock_cfa": {
+      "6": 149000
+    },
+    "bank_cfa": {
+      "6": 199999
+    }
+  },
+  "refundDays": 14,
+  "publicKey": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "RSB68_yFsevTWeLlQfGC3fHZhIhPLtLs0Pu7CHTDf14",
+    "y": "Etvg3K78ihThOZesyLmNiH4G5ITuPdq3F5Viu7z8Bqw"
+  }
 }
