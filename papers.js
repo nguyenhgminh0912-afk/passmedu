@@ -9,7 +9,7 @@ const setName = s => (YEARS.includes(s) ? L(`Đề ${s}`, `${s} papers`) : L('Đ
 const setId = e => (YEARS.includes(e.set) ? e.set : 'extra');
 const setScope = e => (YEARS.includes(e.set) ? 'y' + e.set : 'mock');
 const scopeIn = (p, s) => s === 'any' || p.scope.includes(s) || (p.scope.includes('years') && /^y\d/.test(s));
-const paperPlan = e => (e.level !== 'cfa1' ? 'pro_acca' : e.set === '2026' ? 'y26_cfa' : ['2023', '2024', '2025'].includes(e.set) ? 'old_cfa' : 'pro_cfa_l1');
+const paperPlan = e => (e.level !== 'cfa1' ? CONFIG.levels[e.level]?.plan : e.set === '2026' ? 'y26_cfa' : ['2023', '2024', '2025'].includes(e.set) ? 'old_cfa' : 'pro_cfa_l1');
 
 let PUB = { exams: [], questions: [] }, SETKEYS = {};
 const localExams = () => db.exams.filter(canSee);
@@ -67,7 +67,8 @@ function mockSections(list, src) {
   return out.join('');
 }
 function mockFilters(list) {
-  const f = [['all', L('Tất cả', 'All')], ...(list.some(m => m.free) ? [['free', L('Miễn phí', 'Free')]] : []), ...YEARS.filter(y => list.some(m => !m.free && m.e?.set === y)).map(y => [y, setName(y)]), ['sys', L('Đề PassM', 'PassM papers')]];
+  const f = [['all', L('Tất cả', 'All')], ...(list.some(m => m.free) ? [['free', L('Miễn phí', 'Free')]] : []), ...YEARS.filter(y => list.some(m => !m.free && m.e?.set === y)).map(y => [y, setName(y)]), ...(list.some(m => !m.free && !YEARS.includes(m.e?.set)) ? [['sys', L('Đề PassM', 'PassM papers')]] : [])];
+  if (f.length === 1) return '';
   return `<div class="row wrapx" style="gap:6px" role="group" aria-label="${L('Phần đề', 'Set')}">${f.map(([v, t]) => `<button class="btn s ${ui.msrc === v ? 'on' : ''}" data-a="msrc" data-v="${v}" aria-pressed="${ui.msrc === v}">${t}</button>`).join('')}</div>`;
 }
 

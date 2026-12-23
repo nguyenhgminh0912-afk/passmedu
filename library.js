@@ -31,10 +31,9 @@ const srcBtn = q => (q.file && q.page ? `<button class="btn s mt1" data-a="srcPa
 /* ================= TỦ SÁCH ================= */
 const SAMPLE_DOCS = [
   { id: 's-note-cfa', title: 'Key Notes CFA Level I', kind: 'note', level: 'cfa1', topic: '', url: 'files/key-notes-cfa1.pdf', free: true, shared: true, src: 'PassM' },
-  { id: 's-form-cfa', title: 'Formula Sheet CFA Level I', kind: 'form', level: 'cfa1', topic: '', url: 'files/formula-sheet-cfa1.pdf', free: false, shared: true, src: 'PassM' },
-  { id: 's-note-aa', title: 'Key Notes ACCA AA', kind: 'note', level: 'aa', topic: '', url: 'files/key-notes-aa.pdf', free: true, shared: true, src: 'PassM' }
+  { id: 's-form-cfa', title: 'Formula Sheet CFA Level I', kind: 'form', level: 'cfa1', topic: '', url: 'files/formula-sheet-cfa1.pdf', free: false, shared: true, src: 'PassM' }
 ];
-const allDocs = () => [...db.docs.filter(canSee).slice().reverse(), ...SAMPLE_DOCS];
+const allDocs = () => [...db.docs.filter(d => canSee(d) && CONFIG.levels[d.level]).reverse(), ...SAMPLE_DOCS];
 const docOpen = d => d.free || isPro(d.level) || d.owner === ownerId();
 const KINDS = () => [['sgk', L('Sách, giáo trình', 'Textbook')], ['note', L('Note, tóm tắt', 'Notes')], ['form', L('Công thức', 'Formulas')], ['bank', L('Bộ câu hỏi', 'Question bank')]];
 const KIND = k => KINDS().find(x => x[0] === k)?.[1] || k;
@@ -48,7 +47,7 @@ let ST = []; // file đang chờ lưu: đã đoán môn và loại, người dù
 const NAMES = { ethics: /ethic|gips|code of|dao duc/, quant: /quant|statistic|\bqm\b/, econ: /econom|\becon\b|kinh te/, fsa: /\bfsa\b|\bfra\b|financial (statement|reporting)|bao cao tai chinh/, corp: /corporate|issuer|\bcf\b/, equity: /equit|co phieu/, fixed: /fixed ?income|\bfi\b|bond|trai phieu/, deriv: /deriv|phai sinh/, alts: /alternative|\bai\b|\balts?\b/, pm: /portfolio|\bpm\b|behavio|danh muc/ };
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[_.\-]+/g, ' ');
 function guessName(name, level) {
-  const n = plain(name), t = level === 'cfa1' ? Object.keys(NAMES).filter(k => NAMES[k].test(n)) : [];
+  const n = plain(name), t = level !== 'cfa3' ? Object.keys(NAMES).filter(k => NAMES[k].test(n)) : [];
   const kind = /mock|exam|question|qbank|bai tap|cau hoi|\bde (thi|so|on)\b|practice/.test(n) ? 'bank' : /formula|cong thuc|quick ?sheet|cheat/.test(n) ? 'form' : /note|summary|tom tat|slide|review/.test(n) ? 'note' : 'sgk';
   return { topic: t.length === 1 ? t[0] : null, many: t.length > 1, kind };
 }
