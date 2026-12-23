@@ -31,9 +31,10 @@ const srcBtn = q => (q.file && q.page ? `<button class="btn s mt1" data-a="srcPa
 /* ================= TỦ SÁCH ================= */
 const SAMPLE_DOCS = [
   { id: 's-note-cfa', title: 'Key Notes CFA Level I', kind: 'note', level: 'cfa1', topic: '', url: 'files/key-notes-cfa1.pdf', free: true, shared: true, src: 'PassM' },
-  { id: 's-form-cfa', title: 'Formula Sheet CFA Level I', kind: 'form', level: 'cfa1', topic: '', url: 'files/formula-sheet-cfa1.pdf', free: false, shared: true, src: 'PassM' }
+  { id: 's-form-cfa', title: 'Formula Sheet CFA Level I', kind: 'form', level: 'cfa1', topic: '', url: 'files/formula-sheet-cfa1.pdf', free: false, shared: true, src: 'PassM' },
+  { id: 's-note-aa', title: 'Key Notes ACCA AA', kind: 'note', level: 'aa', topic: '', url: 'files/key-notes-aa.pdf', free: true, shared: true, src: 'PassM' }
 ];
-const allDocs = () => [...db.docs.filter(d => canSee(d) && CONFIG.levels[d.level]).reverse(), ...SAMPLE_DOCS];
+const allDocs = () => [...db.docs.filter(canSee).slice().reverse(), ...SAMPLE_DOCS];
 const docOpen = d => d.free || isPro(d.level) || d.owner === ownerId();
 const KINDS = () => [['sgk', L('Sách, giáo trình', 'Textbook')], ['note', L('Note, tóm tắt', 'Notes')], ['form', L('Công thức', 'Formulas')], ['bank', L('Bộ câu hỏi', 'Question bank')]];
 const KIND = k => KINDS().find(x => x[0] === k)?.[1] || k;
@@ -47,7 +48,7 @@ let ST = []; // file đang chờ lưu: đã đoán môn và loại, người dù
 const NAMES = { ethics: /ethic|gips|code of|dao duc/, quant: /quant|statistic|\bqm\b/, econ: /econom|\becon\b|kinh te/, fsa: /\bfsa\b|\bfra\b|financial (statement|reporting)|bao cao tai chinh/, corp: /corporate|issuer|\bcf\b/, equity: /equit|co phieu/, fixed: /fixed ?income|\bfi\b|bond|trai phieu/, deriv: /deriv|phai sinh/, alts: /alternative|\bai\b|\balts?\b/, pm: /portfolio|\bpm\b|behavio|danh muc/ };
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[_.\-]+/g, ' ');
 function guessName(name, level) {
-  const n = plain(name), t = level !== 'cfa3' ? Object.keys(NAMES).filter(k => NAMES[k].test(n)) : [];
+  const n = plain(name), t = level === 'cfa1' ? Object.keys(NAMES).filter(k => NAMES[k].test(n)) : [];
   const kind = /mock|exam|question|qbank|bai tap|cau hoi|\bde (thi|so|on)\b|practice/.test(n) ? 'bank' : /formula|cong thuc|quick ?sheet|cheat/.test(n) ? 'form' : /note|summary|tom tat|slide|review/.test(n) ? 'note' : 'sgk';
   return { topic: t.length === 1 ? t[0] : null, many: t.length > 1, kind };
 }
@@ -70,21 +71,6 @@ function stageBox() {
   return `<form data-s="stage" class="card mt2" novalidate><div class="row wrapx btw"><h2>${L(`${ST.length} file chờ lưu`, `${ST.length} files to save`)}</h2><button type="button" class="link" data-a="stClear">${L('Bỏ hết', 'Clear all')}</button></div>
   ${ST.map((x, i) => `<div class="stg"><div class="grow" style="min-width:200px">${x.st === 'ok' ? `<input class="fld" value="${esc(x.title)}" data-i="stT" data-v="${i}" aria-label="${L('Tên tài liệu', 'Title')}">` : `<b style="overflow-wrap:anywhere">${esc(x.f.name)}</b>`}<p class="sm ${x.st === 'bad' ? 'err' : 'mut'}">${x.st === 'read' ? L('Đang đọc…', 'Reading…') : x.st === 'bad' ? esc(x.err) : `${x.pages} ${L('trang', 'pages')}, ${mb(x.f.size)}. ${how[x.how]}`}</p></div>${x.st === 'ok' ? `<select class="fld" data-c="stP" data-v="${i}" aria-label="${L('Môn', 'Topic')}">${docTopics(x.level, x.topic)}</select><select class="fld" data-c="stK" data-v="${i}" aria-label="${L('Loại', 'Type')}">${opt(KINDS(), x.kind)}</select>` : ''}<button type="button" class="btn ic" data-a="stDel" data-v="${i}" aria-label="${L('Bỏ file', 'Remove')} ${esc(x.f.name)}">${ico('x')}</button></div>`).join('')}
   <div class="row wrapx mt2" style="align-items:flex-end">${audience()}<button class="btn pri" ${ok && !busy ? '' : 'disabled'}>${busy ? L('Đang đọc file…', 'Reading files…') : L(`Lưu ${ok} tài liệu`, `Save ${ok} documents`)}</button></div><p class="err mt1" role="alert"></p></form>`;
-}
-function libGrid() {
-  const lv = ui.level, k = plain(ui.lq.trim()), l = allDocs().filter(d => d.level === lv && (ui.lib === 'all' || d.kind === ui.lib) && (ui.lt === 'all' || (d.topic || '') === ui.lt) && (!k || plain(d.title).includes(k)));
-  if (!l.length) return `<div class="card"><p class="mut">${k ? L('Không có tài liệu nào khớp.', 'No matching documents.') : isAdmin() ? L('Mục này chưa có tài liệu. Thả file PDF vào ô phía trên để thêm.', 'Nothing here yet. Drop PDFs into the box above.') : L('Mục này chưa có tài liệu.', 'Nothing here yet.')}</p></div>`;
-  const g = {}; for (const d of l) (g[d.topic || ''] ||= []).push(d);
-  return ['', ...topics(lv).map(t => t.id)].filter(t => g[t]).map(t => `<h2 style="margin:0 0 12px">${t ? topicOf(lv, t).name : L('Dùng cho mọi môn', 'For all Topics')}</h2><div class="books" style="margin-bottom:28px">${g[t].map(bookCard).join('')}</div>`).join('');
-}
-function library() {
-  const lv = ui.level, docs = allDocs().filter(d => d.level === lv), ts = topics(lv).filter(t => t.weight[1]), n = t => docs.filter(d => (d.topic || '') === t).length, have = ts.filter(t => n(t.id)).length, mine = db.docs.filter(d => d.owner === ownerId());
-  return `<div class="row wrapx btw"><div><h1>${L('Tủ tài liệu', 'Library')}</h1><p class="mut mt1">${L(`Đã có tài liệu riêng cho ${have}/${ts.length} môn.`, `${have} of ${ts.length} Topics have their own materials.`)}</p></div>${levelTabs()}</div>
-  ${isAdmin() ? `<label class="drop mt3">${ico('upload')}<span class="b" style="display:block">${L('Thả tài liệu PDF vào đây, hoặc bấm để chọn', 'Drop PDFs here, or click to choose')}</span><span class="mut sm">${ui.lt !== 'all' && ui.lt ? L(`File mới sẽ vào môn ${topicOf(lv, ui.lt).name}`, `New files go to ${topicOf(lv, ui.lt).name}`) : L('Nhiều file một lần, tối đa 200 MB mỗi file. Môn được đề xuất tự động.', 'Many files at once, up to 200 MB each. Topics are suggested.')}</span><input type="file" accept="application/pdf,.pdf" multiple data-c="docBulk"></label>
-  ${ST.length ? stageBox() : ''}` : ''}
-  <div class="packs mt3"><aside class="card"><label class="lab" for="lq">${L('Tìm tài liệu', 'Find a document')}</label><input id="lq" class="fld" type="search" value="${esc(ui.lq)}" data-i="lq" placeholder="${L('Tên tài liệu', 'Document title')}"><p class="lab mt2">${L('Môn', 'Topic')}</p><div class="side">${[['all', L('Tất cả', 'All'), docs.length], ['', L('Dùng cho mọi môn', 'For all Topics'), n('')], ...ts.map(t => [t.id, t.name, n(t.id)])].map(([v, t, c]) => `<button class="${ui.lt === v ? 'on' : ''} ${c ? '' : 'emp'}" data-a="lt" data-v="${v}" aria-pressed="${ui.lt === v}"><span>${t}</span><span class="num">${c}</span></button>`).join('')}</div></aside>
-  <div><div class="row wrapx" style="gap:6px;margin-bottom:18px" role="group" aria-label="${L('Loại', 'Type')}">${[['all', L('Mọi loại', 'All types')], ...KINDS()].map(([v, t]) => `<button class="btn s ${ui.lib === v ? 'on' : ''}" data-a="libK" data-v="${v}" aria-pressed="${ui.lib === v}">${t}</button>`).join('')}</div><div id="libg">${libGrid()}</div></div></div>
-  ${isAdmin() ? `<p class="mut sm mt2">${mine.length ? L(`Tài liệu của bạn: ${mine.length} file, ${mb(mine.reduce((s, d) => s + (d.size || 0), 0))}. `, `Yours: ${mine.length} files, ${mb(mine.reduce((s, d) => s + (d.size || 0), 0))}. `) : ''}${L('File chỉ lưu trong trình duyệt này. Hãy tải tài liệu bạn có quyền sử dụng.', 'Files stay in this browser. Upload only material you have the right to use.')}</p>` : ''}`;
 }
 function topicDocs(level, id) {
   const l = allDocs().filter(d => d.level === level && (d.topic === id || !d.topic));

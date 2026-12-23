@@ -56,47 +56,8 @@ async function openPapers() { // mở những đề mà máy này đang có khó
 }
 const paperReady = m => !m.e || m.e.sessions.every(s => s.ids.every(id => byId.has(id)));
 
-/* ---------- Danh sách đề chia theo phần ---------- */
-function mockSections(list, src) {
-  const block = (t, d, l) => `<section><h2 class="mt3">${t}</h2>${d ? `<p class="mut sm mt1">${d}</p>` : ''}<div class="card list mt1">${l.map(examRow).join('')}</div></section>`;
-  const free = list.filter(m => m.free), paid = list.filter(m => !m.free), own = paid.filter(m => !m.e), out = [];
-  if (free.length && (src === 'all' || src === 'free')) out.push(block(L('Làm thử miễn phí', 'Free papers'), L('Làm ngay để biết mình đang ở đâu.', 'Start here to see where you stand.'), free));
-  for (const y of YEARS) {
-    const l = paid.filter(m => m.e?.set === y);
-    if (l.length) { if (src === 'all' || src === y) out.push(src === y ? yearPanel(y, l) + `<div class="card list mt2">${l.map(examRow).join('')}</div>` : block(setName(y), '', l)); }
-  }
-  if (own.length && (src === 'all' || src === 'sys')) out.push(block(L('Đề PassM', 'PassM papers'), L('Mỗi lần thi, hệ thống chọn câu mới theo trọng số từng môn.', 'Each attempt draws new questions using the Topic weights.'), own));
-  const extra = paid.filter(m => m.e && !YEARS.includes(m.e.set)); if (extra.length && (src === 'all' || src === 'sys')) out.push(block(L('Đề bổ sung', 'Extra papers'), '', extra));
-  return out.join('');
-}
-// Thẻ chọn đề: mỗi năm một thẻ, cho biết có gì, đã làm tới đâu, và đã mở hay chưa
-const progress = l => { const k = new Set(l.map(m => m.k)), a = myAttempts().filter(x => k.has(x.examKey)); return { done: new Set(a.map(x => x.examKey)).size, best: a.length ? Math.max(...a.map(x => x.score)) : null }; };
-function yearCards(list) {
-  const paid = list.filter(m => !m.free), of = y => paid.filter(m => m.e?.set === y), count = l => l.reduce((s, m) => s + m.ses.reduce((n, x) => n + x[0], 0), 0);
-  const items = [['free', L('Miễn phí', 'Free'), list.filter(m => m.free)], ...YEARS.map(y => [y, y, of(y)]), ['sys', 'PassM', paid.filter(m => !m.e || !YEARS.includes(m.e.set))]];
-  return `<div class="years mt3" role="group" aria-label="${L('Chọn phần đề', 'Choose a set')}">${items.map(([v, name, l]) => {
-    const on = ui.msrc === v, open = l.length && l.every(mockOpen), p = progress(l), plan = v === 'sys' ? 'mock_cfa' : l[0]?.e ? paperPlan(l[0].e) : null;
-    if (!l.length) return `<div class="yc off"><span class="yn">${name}</span><span class="sm">${L('Đang biên soạn', 'In preparation')}</span></div>`;
-    return `<button class="yc ${on ? 'on' : ''}" data-a="msrc" data-v="${on ? 'all' : v}" aria-pressed="${on}"><span class="row btw"><span class="yn">${name}</span>${v === 'free' ? '' : open ? `<span class="tag ok">${L('Đã mở', 'Open')}</span>` : ico('lock')}</span>
-      <span class="sm">${l.length} ${L('đề', l.length > 1 ? 'papers' : 'paper')}, ${count(l)} ${L('câu', 'questions')}</span>
-      ${open ? `<span class="pbar"><b style="width:${pct(p.done, l.length)}%"></b></span><span class="mut sm">${L(`Đã làm ${p.done}/${l.length}`, `${p.done}/${l.length} done`)}${p.best === null ? '' : L(`, cao nhất ${p.best}%`, `, best ${p.best}%`)}</span>` : plan && canSell(plan) ? `<span class="b num">${vnd(priceOf(plan, 12))}</span>` : ''}</button>`;
-  }).join('')}</div>`;
-}
-// Khi chọn một năm: đi thẳng vào đề tiếp theo, hoặc luyện từng môn bằng câu trong đề năm đó
+// Câu hỏi của các đề trong một năm, dùng để luyện theo môn
 const yearQs = y => allExams().filter(e => e.level === 'cfa1' && e.set === y).flatMap(e => e.sessions.flatMap(s => s.ids)).map(id => byId.get(id)).filter(q => q && canUse(q));
-function yearPanel(y, l) {
-  const plan = paperPlan(l[0].e);
-  if (!l.every(mockOpen)) return `<div class="card mt3"><div class="row wrapx btw"><div><h2>${setName(y)}</h2><p class="mut mt1">${L('Thi hai phiên như thật, có lời giải từng phương án và luyện lại theo môn.', 'Exam-style sessions, a rationale for every option and drills by Topic.')}</p></div><div class="row wrapx">${canSell('pro_cfa_l1') ? `<button class="btn" data-a="buy" data-v="pro_cfa_l1">${L('Trọn bộ', 'Full pack')} ${vnd(priceOf('pro_cfa_l1', 12))}</button>` : ''}${canSell(plan) ? `<button class="btn pri" data-a="buy" data-v="${plan}">${L('Mua', 'Buy')} ${CONFIG.plans[plan].name}, ${vnd(priceOf(plan, 12))}</button>` : ''}</div></div></div>`;
-  const seen = new Set(myAttempts().map(a => a.examKey)), next = l.find(m => !seen.has(m.k)) || l[0], qs = yearQs(y), n = {}, st = Object.fromEntries(byTopic(myAttempts('cfa1').filter(a => l.some(m => m.k === a.examKey)).flatMap(a => a.items)).map(s => [s.id, s.score])); for (const q of qs) n[q.topic] = (n[q.topic] || 0) + 1;
-  const ts = topics('cfa1').filter(t => n[t.id]).sort((a, b) => (st[a.id] ?? 101) - (st[b.id] ?? 101));
-  return `<div class="card mt3"><div class="row wrapx btw"><div><h2>${setName(y)}</h2><p class="mut mt1">${seen.has(next.k) ? L('Bạn đã làm hết đề của năm này. Thi lại sẽ có thứ tự câu mới.', 'You have done every paper this year. Retakes come in a new order.') : L('Đề tiếp theo', 'Next paper') + ': ' + esc(next.title)}</p></div><button class="btn pri" data-a="mock" data-v="${esc(next.k)}">${seen.has(next.k) ? L('Thi lại', 'Retake') : L('Vào thi', 'Start')}</button></div>
-    ${ts.length ? `<h3 class="mt3" style="font-size:1rem">${L('Luyện 15 câu theo môn, xem lời giải ngay', 'Drill 15 questions by Topic with instant solutions')}</h3><div class="row wrapx mt1" style="gap:6px">${ts.map(t => `<button class="btn s" data-a="yDrill" data-v="${y}|${t.id}">${t.short || t.name} (${n[t.id]})${st[t.id] === undefined ? '' : ` <span class="tag ${band(st[t.id])[0]}">${st[t.id]}%</span>`}</button>`).join('')}</div>${Object.keys(st).length ? `<p class="mut sm mt1">${L('Môn điểm thấp nhất đứng trước.', 'Lowest scores first.')}</p>` : ''}` : ''}</div>`;
-}
-function mockFilters(list) {
-  const f = [['all', L('Tất cả', 'All')], ...(list.some(m => m.free) ? [['free', L('Miễn phí', 'Free')]] : []), ...YEARS.filter(y => list.some(m => !m.free && m.e?.set === y)).map(y => [y, setName(y)]), ['sys', L('Đề PassM', 'PassM papers')]];
-  return `<div class="row wrapx" style="gap:6px" role="group" aria-label="${L('Phần đề', 'Set')}">${f.map(([v, t]) => `<button class="btn s ${ui.msrc === v ? 'on' : ''}" data-a="msrc" data-v="${v}" aria-pressed="${ui.msrc === v}">${t}</button>`).join('')}</div>`;
-}
-
 /* ---------- Quản trị: đăng đề ---------- */
 const setOpts = v => opt([...YEARS.map(y => [y, setName(y)]), ['', setName('')]], v || '');
 const setField = () => `<div><label class="lab" for="is-set">${L('Đề thuộc phần', 'Set')}</label><select id="is-set" name="set" class="fld" data-i="imSet">${setOpts(IM.set)}</select></div>`;
@@ -131,7 +92,7 @@ function aPublish() {
   if (!KEYPAIR) return keyBox();
   const l = pubList(), n = l.filter(pubOn).length;
   return `<div class="card"><h2>${L('Đăng đề lên website', 'Publish papers')}</h2><p class="mut mt1" style="max-width:70ch">${L('Đề bạn nhập chỉ nằm trên máy này cho tới khi được đăng. Tick những đề muốn có trên website rồi bấm đăng. Đề bỏ tick sẽ không còn trên website.', 'Imported papers stay on this device until published. Tick the papers you want on the site, then publish. Unticked papers are removed from the site.')}</p>
-    <div class="row wrapx mt2"><button class="btn" data-a="go" data-v="import">${ico('upload')}${L('Nhập đề mới', 'Import a paper')}</button><button class="btn pri" data-a="pubGo" ${l.length && GHTOKEN && !PUBBUSY ? '' : 'disabled'}>${ico('upload')}${L(`Đăng lên website (${n} đề)`, `Publish to the site (${n})`)}</button></div><p id="ghs" class="sm b mt1" role="status" style="color:var(--blueink)"></p>
+    <div class="row wrapx mt2"><button class="btn" data-a="go" data-v="import">${ico('upload')}${L('Nhập một hoặc nhiều đề', 'Import papers')}</button><button class="btn pri" data-a="pubGo" ${l.length && GHTOKEN && !PUBBUSY ? '' : 'disabled'}>${ico('upload')}${L(`Đăng lên website (${n} đề)`, `Publish to the site (${n})`)}</button></div><p id="ghs" class="sm b mt1" role="status" style="color:var(--blueink)"></p>
     <details class="sm mt1"><summary>${L('Cách khác: tự tải file lên GitHub', 'Other way: upload the file yourself')}</summary><div class="row wrapx mt1"><button class="btn s" data-a="pubSave" ${l.length ? '' : 'disabled'}>${ico('download')}${L('Tải papers.json', 'Download papers.json')}</button><a class="btn s" target="_blank" rel="noopener" href="https://github.com/nguyenhgminh0912-afk/passmedu/upload/main">${L('Mở trang tải lên GitHub', 'Open GitHub upload')}</a></div></details></div>${ghSetup()}
   <div class="card list mt2">${l.map(e => { const c = e.sessions.reduce((s, x) => s + x.ids.length, 0), p = PUB.exams.some(x => x.id === e.id); return `<div class="row wrapx btw" style="padding:14px 18px"><label class="row grow" style="min-width:220px"><input type="checkbox" data-c="pubOn" data-v="${esc(e.id)}" ${pubOn(e) ? 'checked' : ''} style="width:20px;height:20px;flex:none"><span><b style="overflow-wrap:anywhere">${esc(e.name)}</b><span class="mut sm" style="display:block">${CONFIG.levels[e.level].name}, ${c} ${L('câu', 'questions')}, ${p ? L('đang có trên website', 'on the website') : L('chưa đăng', 'not published')}${noSol(e) ? `, <b style="color:var(--warnink)">${noSol(e)} ${L('câu thiếu lời giải', 'without a solution')}</b>` : ''}</span></span></label>
     ${e.pub ? `<span class="mut sm">${setName(e.set)}, ${e.free ? L('miễn phí', 'free') : L('trả phí', 'paid')}</span>` : `<span class="row wrapx" style="gap:8px"><select class="fld" style="width:auto" data-c="pubSet" data-v="${esc(e.id)}" aria-label="${L('Phần đề', 'Set')}">${setOpts(e.set)}</select><select class="fld" style="width:auto" data-c="pubFree" data-v="${esc(e.id)}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['', L('Học viên đã mua', 'Buyers')], ['1', L('Miễn phí', 'Free')]], e.free ? '1' : '')}</select><button class="btn ic dan" data-a="exDel" data-v="${esc(e.id)}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(e.name)}">${ico('trash-2')}</button></span>`}</div>`; }).join('') || `<p class="mut" style="padding:22px 18px">${L('Chưa có đề nào. Bấm Nhập đề mới để bắt đầu.', 'No papers yet. Import one to begin.')}</p>`}</div>`;
