@@ -13,7 +13,7 @@ const paperPlan = e => (e.level !== 'cfa1' ? CONFIG.levels[e.level]?.plan :  e.s
 
 let PUB = { exams: [], questions: [] }, SETKEYS = {}, GHKEY = '', GHTOKEN = '';
 const localExams = () => db.exams.filter(canSee);
-const allExams = () => [...localExams(), ...PUB.exams.filter(e => !db.exams.some(x => x.id === e.id))];
+const allExams = () => [...localExams(), ...PUB.exams.filter(e => !db.exams.some(x => x.id === e.id)), ...SAMPLE.exams];
 const paperCount = (level, sets) => PUB.exams.filter(e => e.level === level && !e.free && (!sets || sets.includes(e.set))).length;
 
 /* ---------- Mã hóa ---------- */

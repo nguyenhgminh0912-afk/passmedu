@@ -34,7 +34,7 @@ const SAMPLE_DOCS = [
   { id: 's-form-cfa', title: 'Formula Sheet CFA Level I', kind: 'form', level: 'cfa1', topic: '', url: 'files/formula-sheet-cfa1.pdf', free: false, shared: true, src: 'PassM' }
 ];
 const allDocs = () => [...db.docs.filter(d => canSee(d) && CONFIG.levels[d.level]).reverse(), ...SAMPLE_DOCS];
-const docOpen = d => d.free || isPro(d.level) || d.owner === ownerId();
+const docOpen = d => (d.free && has(d.level)) || isPro(d.level) || d.owner === ownerId();
 const KINDS = () => [['sgk', L('Sách, giáo trình', 'Textbook')], ['note', L('Note, tóm tắt', 'Notes')], ['form', L('Công thức', 'Formulas')], ['bank', L('Bộ câu hỏi', 'Question bank')]];
 const KIND = k => KINDS().find(x => x[0] === k)?.[1] || k;
 const mb = n => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');

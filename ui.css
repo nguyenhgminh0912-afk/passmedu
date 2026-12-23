@@ -127,3 +127,13 @@ tbody tr:hover td{background:#F9FBFD}.dark tbody tr:hover td{background:#1F2742}
 @media(prefers-reduced-motion:reduce){.skel i,.btn[aria-busy=true]::after,.xb[aria-busy=true]::after{animation-duration:3s}}
 .anch .wrap{scrollbar-width:none}.anch .wrap::-webkit-scrollbar{display:none}
 .plan.pc{overflow:visible}
+
+/* ---------- 10. Phòng thi Level II, III ---------- */
+.xtb{overflow-x:auto;margin:12px 0}.xtb table{width:100%;border-collapse:collapse;font-size:.94em;background:none}.xtb th,.xtb td{padding:7px 10px;border:1px solid var(--line);text-align:left;white-space:normal;background:none;font-size:1em}.xtb th{background:var(--bg);font-weight:700}.xtb td+td,.xtb th+th{text-align:right;font-variant-numeric:tabular-nums}
+.xv p,.vig p{margin:0 0 12px}.xv>b{display:block;margin-bottom:8px}#xset{font-weight:600}
+.xr .gs{margin-top:16px}.xr .gs::before{content:"";position:absolute;left:0;right:0;top:-10px;border-top:1px solid #A9B5D0}
+.xe{margin-top:16px}.xe textarea{width:100%;min-height:300px;padding:14px 16px;border:1px solid #8C98AC;border-radius:7px;background:#fff;color:#1F2937;font:inherit;line-height:1.6;resize:vertical}.xe textarea:focus{outline:2px solid #4459C4;outline-offset:1px}.xe .lab{color:#1F2937}.xe-n{font-size:.88em;color:#4B576B;margin-top:6px}
+.esa{margin-top:6px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;line-height:1.65;overflow-wrap:anywhere}.esa.ok{background:var(--okbg);border-color:var(--okline,var(--line))}.esg{align-items:start}
+.esr{margin-top:6px}.esr li{padding:5px 0}.esr li .num{display:inline-block;min-width:18px;color:var(--blueink)}details.vig summary{cursor:pointer}
+.of-try{width:100%;margin-top:8px;background:none;border-color:rgb(255 255 255/.45);color:#fff}.of-try:hover{background:rgb(255 255 255/.1)}
+@media(max-width:760px){.xe textarea{min-height:220px}}

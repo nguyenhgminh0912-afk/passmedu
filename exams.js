@@ -24,7 +24,7 @@ function papersOf(exams) {
     return { ...g, have, title: g.no === null ? g.name.replace(RX_SES, ' ').replace(/[\s,_-]+$/, '').trim() || g.name : g.copy > 1 ? `${L('Đề', 'Paper')} ${g.no} (${g.copy})` : `${L('Đề', 'Paper')} ${g.no}`, full: have.length < 2 ? null : g.whole || have[0].e === have[1].e ? have[0].e.id : `j:${have[0].e.id}+${have[1].e.id}` };
   }).sort((a, b) => (a.no ?? 1e3) - (b.no ?? 1e3) || (a.copy || 1) - (b.copy || 1) || a.title.localeCompare(b.title));
 }
-const examTitle = e => { const p = nameParts(e.name); return p.no === null ? e.name : `${e.level === 'cfa1' ? 'CFA ' : ''}${YEARS.includes(e.set) ? e.set + ' ' : ''}Mock ${p.no}${p.ses && e.sessions.length === 1 ? `, Session ${p.ses}` : ''}`; };
+const examTitle = e => { const p = nameParts(e.name); return p.no === null ? e.name : `${e.level === 'cfa1' ? 'CFA ' : CONFIG.levels[e.level].name + ' '}${YEARS.includes(e.set) ? e.set + ' ' : ''}Mock ${p.no}${p.ses && e.sessions.length === 1 ? `, Session ${p.ses}` : ''}`; };
 // Đề ghép từ hai phiên (j:) và một phiên lấy ra từ đề hai phiên (p:)
 function virtualExam(k) {
   const find = id => allExams().find(x => x.id === id);
@@ -34,8 +34,8 @@ function virtualExam(k) {
 }
 // Kết quả gần nhất và cao nhất của một phiên, dù thi riêng hay thi trong cả đề
 function sesResult(slot) {
-  const set = new Set(slot.ids), all = [];
-  for (const a of myAttempts()) if (a.mode === 'mock') { const l = a.items.filter(i => set.has(i.id)); if (l.length && l.length >= set.size) all.push({ id: a.id, s: pct(l.filter(i => i.ok).length, l.length) }); }
+  const all_ = new Set(slot.ids), set = new Set(slot.ids.filter(id => !isEssay(byId.get(id)))), all = [];
+  for (const a of myAttempts()) if (a.mode === 'mock') { const l = a.items.filter(i => set.has(i.id)); const w = (a.essays || []).filter(e => all_.has(e.id)); if (l.length + w.length && l.length + w.length >= all_.size) all.push({ id: a.id, s: w.length ? scoreMixed(l, w).pct : pct(l.filter(i => i.ok).length, l.length) }); }
   return all.length ? { last: all[0], best: Math.max(...all.map(x => x.s)), n: all.length } : null;
 }
 
@@ -45,7 +45,7 @@ function examShelves(lv) {
   return [S_('free', L('Miễn phí', 'Free'), ex.filter(e => e.free), sys.filter(m => m.free)), ...(lv === 'cfa1' ? YEARS.map(y => S_(y, y, ex.filter(e => !e.free && e.set === y))) : []), S_('sys', 'PassM', ex.filter(e => !e.free && (lv !== 'cfa1' || !YEARS.includes(e.set))), sys.filter(m => !m.free))]
     .map(s => {
       const slots = s.papers.flatMap(p => p.have), defs = [...slots.map(x => mockDef(x.k)), ...s.own], done = slots.filter(sesResult).length + s.own.filter(m => myAttempts().some(a => a.examKey === m.k)).length;
-      return { ...s, n: s.papers.length + s.own.length, qs: slots.reduce((t, x) => t + x.n, 0) + s.own.reduce((t, m) => t + m.ses.reduce((a, x) => a + x[0], 0), 0), units: slots.length + s.own.length, done, open: defs.length > 0 && defs.every(mockOpen), plan: s.v === 'free' ? null : slots[0] ? paperPlan(slots[0].e) : lv === 'cfa1' ? 'mock_cfa' : 'pro_acca' };
+      return { ...s, n: s.papers.length + s.own.length, qs: slots.reduce((t, x) => t + x.n, 0) + s.own.reduce((t, m) => t + m.ses.reduce((a, x) => a + x[0], 0), 0), units: slots.length + s.own.length, done, open: defs.length > 0 && defs.every(mockOpen), plan: s.v === 'free' ? null : slots[0] ? paperPlan(slots[0].e) : lv === 'cfa1' ? 'mock_cfa' : CONFIG.levels[lv].plan };
     });
 }
 const shelfNow = all => all.find(s => s.v === ui.msrc && s.n) || all.find(s => s.n && s.open && YEARS.includes(s.v)) || all.find(s => s.n && s.open) || all.find(s => s.n);
@@ -76,10 +76,10 @@ function topicDrills(s) {
 function mocks() {
   const saved = X.saved(), all = examShelves(ui.level), s = shelfNow(all), yr = s && YEARS.includes(s.v);
   const next = s?.open ? s.papers.flatMap(p => p.have).find(x => !sesResult(x))?.k || s.own.find(m => !myAttempts().some(a => a.examKey === m.k))?.k : null;
-  const buy = s && !s.open ? `<div class="note mt2 row wrapx btw"><span>${L(`Mở ${s.n} đề trong phần này: thi như thật, có lời giải từng phương án.`, `Unlock all ${s.n} papers here, with a rationale for every option.`)}</span><span class="row wrapx" style="gap:8px">${s.plan !== 'pro_acca' && canSell('pro_cfa_l1') && ui.level === 'cfa1' ? `<button class="btn s" data-a="buy" data-v="pro_cfa_l1">${L('Trọn bộ', 'Full pack')} ${vnd(priceOf('pro_cfa_l1', 12))}</button>` : ''}${canSell(s.plan) ? `<button class="btn s pri" data-a="buy" data-v="${s.plan}">${L('Mua', 'Buy')} ${CONFIG.plans[s.plan].name}, ${vnd(priceOf(s.plan, 12))}</button>` : ''}</span></div>` : '';
-  return `<div class="row wrapx btw"><div><h1>${L('Thi thử', 'Mock exams')}</h1><p class="mut mt1">${L('Chọn năm, chọn đề, rồi vào phòng thi.', 'Choose a year, choose a paper, then enter the exam room.')}</p></div><div class="row wrapx">${levelTabs()}${isAdmin() ? `<button class="btn s" data-a="go" data-v="admin/publish">${L('Quản lý đề', 'Manage papers')}</button>` : ''}</div></div>
+  const buy = s && !s.open ? `<div class="note mt2 row wrapx btw"><span>${L(`Mở ${s.n} đề trong phần này: thi như thật, có lời giải từng phương án.`, `Unlock all ${s.n} papers here, with a rationale for every option.`)}</span><span class="row wrapx" style="gap:8px">${canSell('pro_cfa_l1') && ui.level === 'cfa1' ? `<button class="btn s" data-a="buy" data-v="pro_cfa_l1">${L('Trọn bộ', 'Full pack')} ${vnd(priceOf('pro_cfa_l1', 12))}</button>` : ''}${canSell(s.plan) ? `<button class="btn s pri" data-a="buy" data-v="${s.plan}">${L('Mua', 'Buy')} ${CONFIG.plans[s.plan].name}, ${vnd(priceOf(s.plan, 12))}</button>` : ''}</span></div>` : '';
+  return `<div class="row wrapx btw"><div><h1>${L('Thi thử', 'Mock exams')}</h1><p class="mut mt1">${ui.level === 'cfa1' ? L('Chọn năm, chọn đề, rồi vào phòng thi.', 'Choose a year, choose a paper, then enter the exam room.') : LV_INFO()[ui.level].slice(0, 2).join('. ') + '.'}</p></div><div class="row wrapx">${levelTabs()}${isAdmin() ? `<button class="btn s" data-a="go" data-v="admin/publish">${L('Quản lý đề', 'Manage papers')}</button>` : ''}</div></div>
   ${saved ? `<div class="note warn mt2 row wrapx btw"><span><b>${esc(sesName(saved.title))}</b> ${L('đang làm dở', 'is unfinished')}</span><span class="row"><button class="btn s dan" data-a="xDrop">${L('Bỏ bài', 'Discard')}</button><button class="btn s pri" data-a="go" data-v="exam">${L('Tiếp tục', 'Resume')}</button></span></div>` : ''}
   <div class="years mt3 ${ui.level === 'cfa1' ? '' : 'few'}" role="group" aria-label="${L('Chọn năm', 'Choose a year')}">${all.filter(x => x.n || YEARS.includes(x.v)).map(x => shelfCard(x, x === s)).join('')}</div>
-  ${s ? `<h2 class="mt4">${s.v === 'free' ? L('Đề miễn phí', 'Free papers') : s.v === 'sys' ? L('Đề PassM', 'PassM papers') : setName(s.v)}</h2>${s.v === 'sys' ? `<p class="mut sm mt1" style="max-width:70ch">${L('Mỗi lần thi, hệ thống chọn câu mới theo trọng số từng môn. Ngân hàng còn nhỏ nên có nhiều câu tính toán cùng dạng.', 'Each attempt draws new questions by Topic weight. The bank is small, so many calculation questions share a pattern.')}</p>` : ''}${buy}
-  <div class="pcs mt2">${s.papers.map(p => paperCard(p, next)).join('')}${s.own.map(m => ownCard(m, next)).join('')}</div>${yr && s.open ? topicDrills(s) : ''}` : ''}`;
+  ${s ? `<h2 class="mt4">${s.v === 'free' ? L('Đề miễn phí', 'Free papers') : s.v === 'sys' ? L('Đề PassM', 'PassM papers') : setName(s.v)}</h2>${s.v === 'sys' && s.own.length ? `<p class="mut sm mt1" style="max-width:70ch">${L('Mỗi lần thi, hệ thống chọn câu mới theo trọng số từng môn. Ngân hàng còn nhỏ nên có nhiều câu tính toán cùng dạng.', 'Each attempt draws new questions by Topic weight. The bank is small, so many calculation questions share a pattern.')}</p>` : ''}${buy}
+  <div class="pcs mt2">${s.papers.map(p => paperCard(p, next)).join('')}${s.own.map(m => ownCard(m, next)).join('')}</div>${yr && s.open ? topicDrills(s) : ''}` : ''}${fullFormat(ui.level)}`;
 }
