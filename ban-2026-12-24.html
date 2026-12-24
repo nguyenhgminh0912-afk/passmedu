@@ -713,6 +713,22 @@ tbody tr:hover td{background:#F9FBFD}.dark tbody tr:hover td{background:#1F2742}
 .anch .wrap{scrollbar-width:none}.anch .wrap::-webkit-scrollbar{display:none}
 .plan.pc{overflow:visible}
 </style>
+<style>html.lk .nav button:not([data-v=""]):not([data-v="pricing"]),html.lk .news,html.lk header [data-a="account"],html.lk header [data-a="login"],html.lk header [data-a="auth"]{display:none!important}</style><script>/* Bản lưu khóa phần học: chỉ quản trị viên đang đăng nhập ở trang chính mở được */
+(function(){
+  var PAGES=['','pricing','terms','privacy'],ACTS=['jump','lang','theme','nav','tour','level','months','close','help','newsOff'];
+  function admin(){try{var g=function(k){return JSON.parse(localStorage.getItem(k))},u=g('pm2_user');return !!u&&g('pm2_db').users.some(function(x){return x.id===u&&x.role==='admin'})}catch(e){return false}}
+  var T=function(){return '<h2 id="dlg-t">'+L('Bản lưu đã khóa phần học','Study features are locked in this backup')+'</h2><p class="mut mt1">'+L('Ở đây bạn chỉ xem được trang chủ và bảng giá. Để mua gói hoặc vào học, bạn mở trang chính.','Only the home page and pricing are visible here. Use the main site to buy a plan or study.')+'</p><div class="row wrapx mt3"><a class="btn pri" href="./">'+L('Mở trang chính','Open the main site')+'</a>'};
+  window.banLock=function(){
+    if(admin()){document.documentElement.classList.remove('lk');if(typeof entitled==='function'&&me)me.role='admin';return false}
+    document.documentElement.classList.add('lk');me=null;
+    if(PAGES.indexOf(parts()[0]||'')>=0)return false;
+    document.documentElement.classList.remove('exam-on');
+    document.getElementById('app').innerHTML='<main class="wrap" style="padding:64px 20px;max-width:640px">'+T()+'<a class="btn" href="#/">'+L('Trang chủ bản lưu','Backup home')+'</a></div></main>';return true;
+  };
+  function deny(e){e.preventDefault();e.stopImmediatePropagation();modal(T()+'<button class="btn" data-a="close">'+L('Đóng','Close')+'</button></div>',440)}
+  addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-a]');if(!b||admin())return;var a=b.dataset.a,v=(b.dataset.v||'').split('/')[0];if(ACTS.indexOf(a)>=0||((a==='go'||a==='helpGo')&&PAGES.indexOf(v)>=0))return;deny(e)},true);
+  addEventListener('submit',function(e){if(!admin())deny(e)},true);
+})()</script>
 </head>
 <body>
 <div id="app"><div class="skel" role="status"><span class="sr">Đang tải…</span><i></i><i></i><i></i></div><noscript><h1>PassM Edu: luyện thi CFA Level I, II, III</h1><p><a href="/thi-thu-cfa-level-1/">Thi thử CFA Level I</a><a href="/luyen-thi-cfa-level-1/">Lộ trình CFA Level I</a><a href="/#/pricing">Bảng giá</a><a href="https://www.facebook.com/profile.php?id=61598003638449">Facebook</a></p></noscript></div>
@@ -1053,6 +1069,7 @@ const foot = () => `<footer class="foot"><div class="wrap grid g2"><div><span cl
 
 function render() {
   if (!DATA) return;
+  if (banLock()) return;
   const [page = '', a, b] = parts(), act = document.activeElement?.dataset, key = act?.a ? `[data-a="${act.a}"]${act.v !== undefined ? `[data-v="${CSS.escape(act.v)}"]` : ''}` : '';
   document.documentElement.lang = lang;
   const shut = gated(page);
@@ -1604,7 +1621,7 @@ addEventListener('hashchange', () => { if (parts()[0] !== 'exam' && X.s) { X.sav
 async function boot() {
   try {
     const r = await fetch('questions.json'); if (!r.ok) throw Error('HTTP ' + r.status);
-    DATA = await r.json(); for (const k in DATA.topics) DATA.topics[k].push({ id: 'other', name: 'Chưa phân loại', weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] }); patchTopics(); await loadSite(); await initDB(); await loadPapers(); render(); toTop(); if (new URLSearchParams(location.search).get('thu')) { history.replaceState(null, '', location.pathname + location.hash); A.demoRoom(); }
+    DATA = await r.json(); for (const k in DATA.topics) DATA.topics[k].push({ id: 'other', name: 'Chưa phân loại', weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] }); patchTopics(); await loadSite(); await initDB(); await loadPapers(); render(); toTop(); if (new URLSearchParams(location.search).get('thu')) { history.replaceState(null, '', location.pathname + location.hash); if (!document.documentElement.classList.contains('lk')) A.demoRoom(); }
   } catch (e) {
     console.error(e);
     $('#app').innerHTML = '<p style="padding:60px 20px;text-align:center">Không tải được dữ liệu câu hỏi. Hãy kiểm tra mạng rồi tải lại trang. Nếu bạn mở file trực tiếp từ máy, hãy dùng địa chỉ web thay vì mở file.</p>';
