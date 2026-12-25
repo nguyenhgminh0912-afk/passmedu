@@ -8,9 +8,15 @@
 /* ---------- 1. Danh mục gói ---------- */
 const FULL = ['bank', 'mock', 'study'];
 CONFIG.plans = {
+  one25_cfa: { name: 'Đề lẻ 2025', sets: ['2025'], levels: ['cfa1'], scope: ['y2025', 'bank'], price: { 12: 400000 } },
+  one26_cfa: { name: 'Đề lẻ 2026', sets: ['2026'], levels: ['cfa1'], scope: ['y2026', 'bank'], price: { 12: 400000 } },
+  one27_cfa: { name: 'Đề lẻ 2027', sets: ['2027'], levels: ['cfa1'], scope: ['y2027', 'bank'], price: { 12: 400000 } },
+  past_cfa: { name: 'Đề năm cũ 2023–2026', sets: ['2023', '2024', '2025', '2026'], levels: ['cfa1'], scope: ['y2023', 'y2024', 'y2025', 'y2026', 'bank'], price: { 12: 1000000 } },
+  new3_cfa: { name: 'Đề 2025 + 2026 + 2027', sets: ['2025', '2026', '2027'], levels: ['cfa1'], scope: ['y2025', 'y2026', 'y2027', 'bank'], price: { 12: 1200000 } },
+  // y27_cfa, old_cfa, y26_cfa: ngừng bán từ 12/2026, giữ lại để mã đã cấp vẫn dùng được
   y27_cfa: { name: 'Đề 2027', hide: true, sets: ['2027'], levels: ['cfa1'], scope: ['y2027'], price: { 12: 199000 } },
-  old_cfa: { name: 'Đề 2023–2025', sets: ['2025', '2024', '2023'], levels: ['cfa1'], scope: ['y2025', 'y2024', 'y2023'], price: { 12: 199000 } },
-  y26_cfa: { name: 'Đề 2026', sets: ['2026'], levels: ['cfa1'], scope: ['y2026'], price: { 12: 249000 } },
+  old_cfa: { name: 'Đề 2023–2025', hide: true, sets: ['2025', '2024', '2023'], levels: ['cfa1'], scope: ['y2025', 'y2024', 'y2023'], price: { 12: 199000 } },
+  y26_cfa: { name: 'Đề 2026', hide: true, sets: ['2026'], levels: ['cfa1'], scope: ['y2026'], price: { 12: 249000 } },
   pro_cfa_l1: { name: 'Trọn bộ CFA Level I', levels: ['cfa1'], scope: [...FULL, 'years'], price: { 12: 299000 } },
   mock_cfa: { name: 'Đề PassM', single: true, levels: ['cfa1'], scope: ['mock'], price: { 12: 149000 } },
   bank_cfa: { name: 'Practice Pack', single: true, levels: ['cfa1'], scope: ['bank'], price: { 12: 199000 } },
@@ -119,7 +125,7 @@ async function redeem(text) { // trả về câu báo lỗi, hoặc '' khi đã 
 const nQ = (level, free) => bank.filter(q => q.level === level && !q.exam && q.topic !== 'other' && (!free || q.is_free)).length;
 function planFeatures(id) {
   const c = nQ('cfa1'), later = CONFIG.plans[id]?.later && [L('Mọi đề của cấp độ này. Đề mới đăng tự vào gói', 'Every paper for this level, new ones added automatically'), L('Lời giải từng câu và phân tích điểm yếu', 'Full solutions and weak-area analysis')];
-  if (later) return later;
+  if (later) return later; if (PK_YEARS[id]) return packFeatures(id);
   return {
     free: [L(`${nQ('cfa1', true)} câu CFA miễn phí`, `${nQ('cfa1', true)} CFA questions free`), L('Một Mini-Mock 20 câu', 'One 20-question Mini-Mock'), L('Lịch sử và biểu đồ theo môn', 'History and Topic chart')],
     old_cfa: [L('Đề của ba năm 2023, 2024 và 2025', 'Papers from 2023, 2024 and 2025'), L('Lời giải từng câu, chấm điểm ngay', 'Full solutions and instant scoring'), L('Luyện lại câu trong đề theo từng môn', 'Practise the same questions by Topic')],
@@ -191,10 +197,10 @@ function priceCards() {
   `;
 }
 function compareTable() {
-  const ids = lvPlans('cfa1'), sc = (id, x) => id !== 'free' && CONFIG.plans[id].scope.includes(x), y = `<span class="yes">${ico('check')}<span class="sr">${L('Có', 'Yes')}</span></span>`, n = `<span class="mut">–<span class="sr">${L('Không', 'No')}</span></span>`;
+  const ids = lvPlans('cfa1').filter(canSell), sc = (id, x) => id !== 'free' && CONFIG.plans[id].scope.includes(x), y = `<span class="yes">${ico('check')}<span class="sr">${L('Có', 'Yes')}</span></span>`, n = `<span class="mut">–<span class="sr">${L('Không', 'No')}</span></span>`;
   const rows = [
     [L('Ngân hàng câu hỏi', 'Question bank'), id => (id === 'free' ? L('Câu miễn phí', 'Free ones') : sc(id, 'bank') ? L('Toàn bộ', 'All') : L('Câu mẫu', 'Sample ones'))],
-    [L('Đề theo năm', 'Yearly papers'), id => (id === 'free' ? n : sc(id, 'years') ? L('Tất cả', 'All') : CONFIG.plans[id].sets ? (CONFIG.plans[id].sets.length > 1 ? '2023–2025' : CONFIG.plans[id].sets[0]) : n)],
+    [L('Đề theo năm', 'Yearly papers'), id => (id === 'free' ? n : sc(id, 'years') ? L('Tất cả', 'All') : CONFIG.plans[id].sets ? CONFIG.plans[id].sets.join(', ') : n)],
     [L('Đề PassM', 'PassM papers'), id => (sc(id, 'mock') ? L('Tất cả', 'All') : 'Mini-Mock')],
     [L('Lời giải từng phương án', 'Rationale for every option'), id => (id === 'free' ? n : y)],
     [L('Phân tích điểm yếu chi tiết', 'Detailed weak areas'), id => (id === 'free' ? n : y)],

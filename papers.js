@@ -15,7 +15,7 @@ const setName = s => (YEARS.includes(s) ? SHELF['cfa1:' + s] || L(`Đề ${s}`, 
 const setId = e => (YEARS.includes(e.set) ? e.set : 'extra');
 const setScope = e => (YEARS.includes(e.set) ? 'y' + e.set : 'mock');
 const scopeIn = (p, s) => s === 'any' || p.scope.includes(s) || (p.scope.includes('years') && /^y\d/.test(s));
-const paperPlan = e => (e.level !== 'cfa1' ? CONFIG.levels[e.level]?.plan :  e.set === '2026' ? 'y26_cfa' : ['2023', '2024', '2025'].includes(e.set) ? 'old_cfa' : 'pro_cfa_l1');
+const paperPlan = e => (e.level !== 'cfa1' ? CONFIG.levels[e.level]?.plan :  ['2025', '2026', '2027'].includes(e.set) ? `one${e.set.slice(2)}_cfa` : ['2023', '2024'].includes(e.set) ? 'past_cfa' : 'pro_cfa_l1');
 
 let PUB = { exams: [], questions: [] }, SETKEYS = {}, GHKEY = '', GHTOKEN = '';
 const localExams = () => db.exams.filter(canSee);
