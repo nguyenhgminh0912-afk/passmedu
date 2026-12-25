@@ -29,47 +29,37 @@ async function showPage(fileId, n) { // mở một trang PDF gốc trong hộp t
 const srcBtn = q => (q.file && q.page ? `<button class="btn s mt1" data-a="srcPage" data-v="${q.file}|${q.page}">${ico('file-text')}${L('Xem trang PDF gốc', 'View original page')}</button>` : '');
 
 /* ================= TỦ SÁCH ================= */
-const SAMPLE_DOCS = [
-  { id: 's-note-cfa', title: 'Key Notes CFA Level I', kind: 'note', level: 'cfa1', topic: '', url: 'files/key-notes-cfa1.pdf', free: true, shared: true, src: 'PassM' },
-  { id: 's-form-cfa', title: 'Formula Sheet CFA Level I', kind: 'form', level: 'cfa1', topic: '', url: 'files/formula-sheet-cfa1.pdf', free: false, shared: true, src: 'PassM' }
-];
-const allDocs = () => [...db.docs.filter(d => canSee(d) && CONFIG.levels[d.level]).reverse(), ...SAMPLE_DOCS];
-const docOpen = d => (d.free && has(d.level)) || isPro(d.level) || d.owner === ownerId();
-const KINDS = () => [['sgk', L('Sách, giáo trình', 'Textbook')], ['note', L('Note, tóm tắt', 'Notes')], ['form', L('Công thức', 'Formulas')], ['bank', L('Bộ câu hỏi', 'Question bank')]];
+// Danh sách tài liệu, quyền xem, thẻ sách và trang đăng tài liệu nằm ở docs.js
 const KIND = k => KINDS().find(x => x[0] === k)?.[1] || k;
 const mb = n => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
-function bookCard(d) {
-  const ok = docOpen(d), pg = db.lastPage[ownerId()]?.[d.id];
-  return `<div class="card book"><button class="cover ${d.kind}" data-a="readDoc" data-v="${d.id}"><span>${KIND(d.kind)}, ${CONFIG.levels[d.level].name}</span><b>${esc(d.title)}</b></button><div style="padding:13px 15px" class="grow"><p class="sm">${d.topic ? topicOf(d.level, d.topic).name : L('Mọi Topic', 'All Topics')}</p><p class="mut sm">${esc(d.src || '')}${d.pages ? `, ${d.pages} ${L('trang', 'pages')}` : ''}${d.size ? `, ${mb(d.size)}` : ''}</p></div>
-  <div class="row btw" style="padding:0 15px 14px"><button class="btn s ${ok ? 'pri' : ''}" data-a="readDoc" data-v="${d.id}">${ok ? (pg > 1 ? L(`Đọc tiếp trang ${pg}`, `Resume page ${pg}`) : L('Đọc', 'Read')) : ico('lock') + L('Mở khóa', 'Unlock')}</button>${d.owner && d.owner === ownerId() ? `<span class="row" style="gap:6px">${isAdmin() ? `<button class="btn ic" data-a="docEdit" data-v="${d.id}" aria-label="${L('Sửa', 'Edit')} ${esc(d.title)}">${ico('pencil')}</button>` : ''}<button class="btn ic dan" data-a="delDoc" data-v="${d.id}" aria-label="${L('Xóa', 'Delete')} ${esc(d.title)}">${ico('trash-2')}</button></span>` : ''}</div>${d.kind === 'bank' && isAdmin() && d.owner === ownerId() ? `<button class="btn s" style="margin:0 15px 14px" data-a="docQ" data-v="${d.id}">${ico('list-checks')}${L('Tách câu hỏi', 'Extract questions')}</button>` : ''}</div>`;
-}
+
 let ST = []; // file đang chờ lưu: đã đoán môn và loại, người dùng sửa được
 const NAMES = { ethics: /ethic|gips|code of|dao duc/, quant: /quant|statistic|\bqm\b/, econ: /econom|\becon\b|kinh te/, fsa: /\bfsa\b|\bfra\b|financial (statement|reporting)|bao cao tai chinh/, corp: /corporate|issuer|\bcf\b/, equity: /equit|co phieu/, fixed: /fixed ?income|\bfi\b|bond|trai phieu/, deriv: /deriv|phai sinh/, alts: /alternative|\bai\b|\balts?\b/, pm: /portfolio|\bpm\b|behavio|danh muc/ };
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[_.\-]+/g, ' ');
 function guessName(name, level) {
   const n = plain(name), t = level !== 'cfa3' ? Object.keys(NAMES).filter(k => NAMES[k].test(n)) : [];
-  const kind = /mock|exam|question|qbank|bai tap|cau hoi|\bde (thi|so|on)\b|practice/.test(n) ? 'bank' : /formula|cong thuc|quick ?sheet|cheat/.test(n) ? 'form' : /note|summary|tom tat|slide|review/.test(n) ? 'note' : 'sgk';
+  const kind = /practice ?pack/.test(n) ? 'pp' : /mock|exam|question|qbank|bai tap|cau hoi|\bde (thi|so|on)\b|practice/.test(n) ? 'bank' : /formula|cong thuc|quick ?sheet|cheat/.test(n) ? 'form' : /note|summary|tom tat|slide|review/.test(n) ? 'note' : 'sgk';
   return { topic: t.length === 1 ? t[0] : null, many: t.length > 1, kind };
 }
 async function stageFiles(files) {
   if (!isAdmin()) return;
-  const lv = ui.level, pre = ui.lt !== 'all' && ui.lt !== '' ? ui.lt : null, add = [...files].map(f => ({ f, level: lv, title: f.name.replace(/\.pdf$/i, ''), topic: '', kind: 'sgk', st: 'read' })); ST.push(...add); render();
+  const lv = ui.level, inLib = parts()[0] === 'library', pre = inLib && ui.lt !== 'all' && ui.lt !== '' ? ui.lt : null, yr = inLib ? '' : ui.dy, kd = inLib ? '' : ui.dk, add = [...files].map(f => ({ f, level: lv, title: f.name.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim(), topic: '', kind: 'sgk', year: yr || f.name.match(/(?<!\d)20(?:2[3-7])(?!\d)/)?.[0] || '', st: 'read' })); ST.push(...add); render();
   for (const x of add) {
     try {
-      if (x.f.size > 200 * 1048576) throw Error(L('lớn hơn 200 MB', 'larger than 200 MB')); if (!await isPdf(x.f)) throw Error(L('không phải file PDF', 'not a PDF file'));
-      const g = guessName(x.f.name, lv), pdf = await openPdf(await x.f.arrayBuffer()); x.pages = pdf.numPages; x.kind = g.kind; let how = 'name', t = pre || g.topic;
+      if (x.f.size > DOC_MAX) throw Error(L('lớn hơn 25 MB, hãy nén PDF trước', 'larger than 25 MB, compress it first')); if (!await isPdf(x.f)) throw Error(L('không phải file PDF', 'not a PDF file'));
+      const g = guessName(x.f.name, lv), pdf = await openPdf(await x.f.arrayBuffer()); x.pages = pdf.numPages; x.kind = kd || g.kind; let how = 'name', t = pre || g.topic;
       if (pre) how = 'pre'; else if (!t && !g.many) { let s = ''; for (let i = 1; i <= Math.min(8, pdf.numPages); i++) s += ' ' + (await (await pdf.getPage(i)).getTextContent()).items.map(v => v.str).join(' '); const c = classify(lv, s); how = s.trim().length < 80 ? 'scan' : c.t !== 'other' && c.sure ? 'text' : 'none'; if (how === 'text') t = c.t; }
       pdf.destroy(); x.topic = t || ''; x.how = g.many ? 'many' : how; x.st = 'ok';
     } catch (e) { x.st = 'bad'; x.err = e.message; }
-    if (parts()[0] === 'library' && !/INPUT|SELECT/.test(document.activeElement?.tagName)) render();
+    if (['library', 'admin'].includes(parts()[0]) && !/INPUT|SELECT/.test(document.activeElement?.tagName)) render();
   }
   render();
 }
 function stageBox() {
   const how = { name: L('Đoán từ tên file', 'From the file name'), text: L('Đoán từ nội dung', 'From the content'), pre: L('Môn bạn đang mở', 'Topic you had open'), many: L('Tên có nhiều môn', 'Several Topics in the name'), none: L('Chưa rõ môn, hãy chọn', 'Unclear, please choose'), scan: L('File scan, hãy chọn môn', 'Scanned, please choose') }, ok = ST.filter(x => x.st === 'ok').length, busy = ST.some(x => x.st === 'read');
   return `<form data-s="stage" class="card mt2" novalidate><div class="row wrapx btw"><h2>${L(`${ST.length} file chờ lưu`, `${ST.length} files to save`)}</h2><button type="button" class="link" data-a="stClear">${L('Bỏ hết', 'Clear all')}</button></div>
-  ${ST.map((x, i) => `<div class="stg"><div class="grow" style="min-width:200px">${x.st === 'ok' ? `<input class="fld" value="${esc(x.title)}" data-i="stT" data-v="${i}" aria-label="${L('Tên tài liệu', 'Title')}">` : `<b style="overflow-wrap:anywhere">${esc(x.f.name)}</b>`}<p class="sm ${x.st === 'bad' ? 'err' : 'mut'}">${x.st === 'read' ? L('Đang đọc…', 'Reading…') : x.st === 'bad' ? esc(x.err) : `${x.pages} ${L('trang', 'pages')}, ${mb(x.f.size)}. ${how[x.how]}`}</p></div>${x.st === 'ok' ? `<select class="fld" data-c="stP" data-v="${i}" aria-label="${L('Môn', 'Topic')}">${docTopics(x.level, x.topic)}</select><select class="fld" data-c="stK" data-v="${i}" aria-label="${L('Loại', 'Type')}">${opt(KINDS(), x.kind)}</select>` : ''}<button type="button" class="btn ic" data-a="stDel" data-v="${i}" aria-label="${L('Bỏ file', 'Remove')} ${esc(x.f.name)}">${ico('x')}</button></div>`).join('')}
-  <div class="row wrapx mt2" style="align-items:flex-end">${audience()}<button class="btn pri" ${ok && !busy ? '' : 'disabled'}>${busy ? L('Đang đọc file…', 'Reading files…') : L(`Lưu ${ok} tài liệu`, `Save ${ok} documents`)}</button></div><p class="err mt1" role="alert"></p></form>`;
+  ${ST.map((x, i) => `<div class="stg"><div class="grow" style="min-width:200px">${x.st === 'ok' ? `<input class="fld" value="${esc(x.title)}" data-i="stT" data-v="${i}" aria-label="${L('Tên tài liệu', 'Title')}">` : `<b style="overflow-wrap:anywhere">${esc(x.f.name)}</b>`}<p class="sm ${x.st === 'bad' ? 'err' : 'mut'}">${x.st === 'read' ? L('Đang đọc…', 'Reading…') : x.st === 'bad' ? esc(x.err) : `${x.pages} ${L('trang', 'pages')}, ${mb(x.f.size)}. ${how[x.how]}`}</p></div>${x.st === 'ok' ? `<select class="fld" data-c="stP" data-v="${i}" aria-label="${L('Môn', 'Topic')}">${docTopics(x.level, x.topic)}</select><select class="fld" data-c="stK" data-v="${i}" aria-label="${L('Loại', 'Type')}">${opt(KINDS(), x.kind)}</select><select class="fld" data-c="stY" data-v="${i}" aria-label="${L('Năm', 'Year')}">${opt([['', L('Dùng chung các năm', 'All years')], ...YEARS.map(y => [y, y])], x.year)}</select>` : ''}<button type="button" class="btn ic" data-a="stDel" data-v="${i}" aria-label="${L('Bỏ file', 'Remove')} ${esc(x.f.name)}">${ico('x')}</button></div>`).join('')}
+  <div class="row wrapx mt2" style="align-items:flex-end"><div><label class="lab" for="d-a">${L('Ai được xem', 'Who can see it')}</label><select id="d-a" name="aud" class="fld">${opt([['pro', L('Học viên có gói phù hợp', 'Students with a matching plan')], ['free', L('Mọi học viên có gói', 'All students with a plan')]], 'pro')}</select></div><button class="btn pri" ${ok && !busy ? '' : 'disabled'}>${busy ? L('Đang đọc file…', 'Reading files…') : L(`Lưu ${ok} tài liệu`, `Save ${ok} documents`)}</button></div><p class="err mt1" role="alert"></p></form>`;
 }
 function topicDocs(level, id) {
   const l = allDocs().filter(d => d.level === level && (d.topic === id || !d.topic));
@@ -88,9 +78,7 @@ const Reader = {
     if (this.d?.id !== id || !this.pdf) {
       this.pdf?.destroy(); Object.assign(this, { d, pdf: null, z: 1, txt: [], hits: null, n: db.lastPage[ownerId()]?.[id] || 1 });
       try {
-        let buf; if (d.url) { const r = await fetch(d.url); if (!r.ok) throw Error(L('Không tải được tài liệu.', 'Could not load the document.')); buf = await r.arrayBuffer(); }
-        else { const b = await Files.get(id); if (!b) throw Error(L('File không còn trong trình duyệt này.', 'The file is no longer in this browser.')); buf = await b.arrayBuffer(); }
-        const pdf = await openPdf(buf); if (seq !== this.seq) return pdf.destroy(); this.pdf = pdf;
+        const pdf = await openPdf(await docData(d)); if (seq !== this.seq) return pdf.destroy(); this.pdf = pdf;
       } catch (e) { const p = $('#page'); if (p) p.innerHTML = `<p class="card">${esc(e.message)}</p>`; return; }
     }
     this.show(Math.min(this.n, this.pdf.numPages));
@@ -103,7 +91,7 @@ const Reader = {
     this.notes();
     const c = document.createElement('canvas'), seq = this.sq = (this.sq || 0) + 1; c.setAttribute('role', 'img'); c.setAttribute('aria-label', L('Trang', 'Page') + ' ' + n);
     this.job?.cancel();
-    try { const t = await drawPage(this.pdf, n, c, Math.min(920, box.clientWidth - 34) * this.z); if (seq !== this.sq) return t.cancel(); this.job = t; await t.promise; if (seq === this.sq) { box.replaceChildren(c); box.scrollTop = 0; } } catch (e) { if (e.name !== 'RenderingCancelledException') console.error(e); }
+    try { const t = await drawPage(this.pdf, n, c, Math.min(920, box.clientWidth - 34) * this.z); if (seq !== this.sq) return t.cancel(); this.job = t; await t.promise; if (seq === this.sq) { stampPage(c, this.d); box.replaceChildren(c); box.scrollTop = 0; } } catch (e) { if (e.name !== 'RenderingCancelledException') console.error(e); }
   },
   notes() {
     const l = (db.pageNotes[ownerId()]?.[this.d.id] || []).slice().sort((a, b) => a.p - b.p), box = $('#rnotes'); if (!box) return;
@@ -119,8 +107,8 @@ const Reader = {
 };
 function read(id) {
   const d = allDocs().find(x => x.id === id); if (!d) return `<h1>${L('Không tìm thấy tài liệu', 'Document not found')}</h1><button class="btn mt2" data-a="go" data-v="library">${L('Về tủ sách', 'Back to library')}</button>`;
-  if (!docOpen(d)) return `<h1>${esc(d.title)}</h1><div class="mt2">${lockBox(d.level, L('Tài liệu này thuộc gói Pro.', 'This document is part of Pro.'))}</div>`;
-  return `<button class="link" data-a="go" data-v="library">← ${L('Sách và Note', 'Books and notes')}</button><div class="row wrapx btw mt1"><h2 style="overflow-wrap:anywhere">${esc(d.title)}</h2><div class="row" style="gap:6px"><button class="btn s" data-a="rPg" data-v="-1" aria-label="${L('Trang trước', 'Previous page')}">‹</button><input id="rp" class="fld num" style="width:62px;min-height:38px;padding:5px 8px" inputmode="numeric" data-c="rJump" aria-label="${L('Đến trang', 'Go to page')}"><span id="rt" class="num"></span><button class="btn s" data-a="rPg" data-v="1" aria-label="${L('Trang sau', 'Next page')}">›</button><button class="btn s" data-a="rZ" data-v="-0.2" aria-label="${L('Thu nhỏ', 'Zoom out')}">−</button><span id="rz" class="num sm"></span><button class="btn s" data-a="rZ" data-v="0.2" aria-label="${L('Phóng to', 'Zoom in')}">+</button></div></div>
+  if (!docOpen(d)) return `<h1>${esc(d.title)}</h1><p class="mut mt1">${L('Bạn cần gói có tài liệu này để đọc.', 'You need a plan that includes this document.')}</p><button class="btn pri mt2" data-a="go" data-v="doc/${esc(d.id)}">${L('Xem gói mở được', 'See plans')}</button>`;
+  return `<button class="link" data-a="go" data-v="doc/${esc(d.id)}">← ${L('Thông tin tài liệu', 'Document details')}</button><div class="row wrapx btw mt1"><h2 style="overflow-wrap:anywhere">${esc(d.title)}</h2><div class="row" style="gap:6px"><button class="btn s" data-a="rPg" data-v="-1" aria-label="${L('Trang trước', 'Previous page')}">‹</button><input id="rp" class="fld num" style="width:62px;min-height:38px;padding:5px 8px" inputmode="numeric" data-c="rJump" aria-label="${L('Đến trang', 'Go to page')}"><span id="rt" class="num"></span><button class="btn s" data-a="rPg" data-v="1" aria-label="${L('Trang sau', 'Next page')}">›</button><button class="btn s" data-a="rZ" data-v="-0.2" aria-label="${L('Thu nhỏ', 'Zoom out')}">−</button><span id="rz" class="num sm"></span><button class="btn s" data-a="rZ" data-v="0.2" aria-label="${L('Phóng to', 'Zoom in')}">+</button></div></div>
   <div class="read mt2"><div class="page" id="page" tabindex="0"><p style="color:#fff">${L('Đang mở tài liệu…', 'Opening…')}</p></div><div><div class="card"><form data-s="rFind" class="row" style="gap:6px"><input class="fld" name="k" type="search" placeholder="${L('Tìm trong tài liệu', 'Search document')}" aria-label="${L('Tìm trong tài liệu', 'Search document')}"><button class="btn ic" aria-label="${L('Tìm', 'Search')}">${ico('search')}</button></form><div id="rhits" class="mt1" style="max-height:220px;overflow:auto"></div></div>
   <div class="card mt2"><form data-s="rNote"><label class="lab" for="rn" id="rn-l">${L('Ghi chú', 'Note')}</label><textarea id="rn" name="t" class="fld"></textarea><button class="btn pri s mt1">${L('Lưu ghi chú', 'Save note')}</button></form><div id="rnotes" class="mt2" style="max-height:300px;overflow:auto"></div></div></div></div>`;
 }
@@ -143,11 +131,10 @@ function cardRun(lv, t) {
 /* ================= SỰ KIỆN ================= */
 Object.assign(A, {
   srcPage(v) { const [f, p] = v.split('|'); showPage(f, +p); }, libK(v) { ui.lib = v; render(); },
-  readDoc(v) { const d = allDocs().find(x => x.id === v); if (d) docOpen(d) ? go('read/' + v) : upgrade(CONFIG.levels[d.level].plan, L('Tài liệu này thuộc gói Pro.', 'This document is part of Pro.')); },
+  readDoc(v) { const d = allDocs().find(x => x.id === v); if (d) go((docOpen(d) ? 'read/' : 'doc/') + v); },
   upDoc(v) { const [lv, t] = v ? v.split('/') : [ui.level, 'all']; ui.level = lv; ui.lt = t; go('library'); }, libTopic(v) { ui.level = 'cfa1'; ui.lt = v; go('library'); },
   lt(v) { ui.lt = v; render(); }, stDel(v) { ST.splice(+v, 1); render(); }, stClear() { ST = []; render(); },
-  docEdit(v) { const d = db.docs.find(x => x.id === v && x.owner === ownerId()); if (d) modal(`${mhead(L('Sửa tài liệu', 'Edit document'))}<form data-s="docE" data-v="${v}" class="stack" novalidate><div><label class="lab" for="de-t">${L('Tên', 'Title')}</label><input id="de-t" name="title" class="fld" value="${esc(d.title)}"></div><div><label class="lab" for="de-p">${L('Môn', 'Topic')}</label><select id="de-p" name="topic" class="fld">${docTopics(d.level, d.topic)}</select></div><div><label class="lab" for="de-k">${L('Loại', 'Type')}</label><select id="de-k" name="kind" class="fld">${opt(KINDS(), d.kind)}</select></div><p class="err" role="alert"></p><button class="btn pri full">${L('Lưu', 'Save')}</button></form>`, 460); },
-  async docQ(v, b) { const d = db.docs.find(x => x.id === v); b.disabled = true; try { const x = await Files.get(v); if (!x) throw Error(L('File không còn trong trình duyệt này.', 'The file is no longer in this browser.')); const f = new File([x], d.title + '.pdf', { type: 'application/pdf' }), r = await readAny(f, d.level, t => { b.textContent = t; }); finish(r, d.level, f, f.name); if (d.topic) for (const q of IM.qs) if (q.guess) { q.topic = d.topic; q.sure = true; } go('import'); } catch (e) { toast(e.message); render(); } },
+  async docQ(v, b) { const d = adminDocs().find(x => x.id === v); if (!d) return; b.disabled = true; try { const f = new File([await docData(d)], d.title + '.pdf', { type: 'application/pdf' }), r = await readAny(f, d.level, t => { b.textContent = t; }); finish(r, d.level, f, f.name, d.kind === 'pp' ? docYear(d) : ''); if (d.topic) for (const q of IM.qs) if (q.guess) { q.topic = d.topic; q.sure = true; } go('import'); } catch (e) { toast(e.message); render(); } },
   delDoc(v) { const d = db.docs.find(x => x.id === v && x.owner === ownerId()); if (d) ask(L('Xóa tài liệu?', 'Delete document?'), L(`"${esc(d.title)}" và các ghi chú của nó sẽ bị xóa khỏi trình duyệt này.`, `"${esc(d.title)}" and its notes will be removed from this browser.`), L('Xóa', 'Delete'), async () => { db.docs = db.docs.filter(x => x !== d); for (const u in db.pageNotes) delete db.pageNotes[u][v]; save(); await Files.del(v).catch(() => {}); render(); toast(L('Đã xóa.', 'Deleted.')); }, true); },
   rPg: v => Reader.show(Reader.n + +v), rGo: v => Reader.show(+v), rZ(v) { Reader.z = Math.max(.4, Math.min(3, Reader.z + +v)); Reader.show(Reader.n); },
   rnDel(v) { const m = db.pageNotes[ownerId()]; m[Reader.d.id] = m[Reader.d.id].filter(x => x.id !== v); save(); Reader.notes(); },
@@ -163,18 +150,18 @@ Object.assign(S, {
       const b = $('[data-s=stage] button.pri'); if (b) b.disabled = true; const l = ST.filter(x => x.st === 'ok'), bad = []; let n = 0;
       for (const x of l) {
         if (b) b.textContent = L(`Đang lưu ${n + bad.length + 1}/${l.length}…`, `Saving ${n + bad.length + 1}/${l.length}…`); const id = uid('d');
-        try { await Files.put(id, x.f); db.docs.push({ id, title: x.title.trim() || x.f.name, kind: x.kind, level: x.level, topic: x.topic, size: x.f.size, pages: x.pages, owner: me.id, src: me.name, ts: Date.now(), ...audOf(d.aud) }); ST.splice(ST.indexOf(x), 1); n++; }
+        try { await Files.put(id, x.f); db.docs.push({ id, title: x.title.trim() || x.f.name, kind: x.kind, level: x.level, topic: x.topic, size: x.f.size, pages: x.pages, owner: me.id, year: x.year || '', src: 'PassM Edu', desc: '', toc: '', ver: '', dl: false, free: d.aud === 'free', rdy: true, ts: Date.now(), fts: Date.now() }); ST.splice(ST.indexOf(x), 1); n++; }
         catch (e) { bad.push(`${x.f.name}: ${e.name === 'QuotaExceededError' ? L('hết chỗ lưu trong trình duyệt', 'browser storage is full') : e.message}`); }
       }
-      save(); if (n) navigator.storage?.persist?.().catch(() => {}); if (parts()[0] !== 'library') go('library'); else render(); toast(L(`Đã lưu ${n} tài liệu.`, `${n} documents saved.`)); const e = $('[data-s=stage]'); if (e && bad.length) err(e, L('Chưa lưu được:', 'Not saved:') + '\n' + bad.join('\n'));
+      save(); if (n) navigator.storage?.persist?.().catch(() => {}); if (n) ui.dy = ui.dk = ''; if (parts()[1] !== 'docs' && !bad.length) go('admin/docs'); else render(); toast(L(`Đã lưu ${n} tài liệu. Bấm Chi tiết để thêm mô tả, rồi đăng.`, `${n} documents saved. Press Details to describe them, then publish.`)); const e = $('[data-s=stage]'); if (e && bad.length) err(e, L('Chưa lưu được:', 'Not saved:') + '\n' + bad.join('\n'));
     });
   },
-  docE(d, f) { const x = db.docs.find(v => v.id === f.dataset.v && v.owner === ownerId()); if (!x) return; if (!d.title.trim()) return err(f, L('Hãy nhập tên.', 'Enter a title.')); Object.assign(x, { title: d.title.trim(), topic: d.topic, kind: d.kind }); save(); closeModal(); render(); toast(L('Đã lưu.', 'Saved.')); },  rFind(d) { Reader.find(d.k); },
+  rFind(d) { Reader.find(d.k); },
   rNote(d, f) { const t = d.t.trim(); if (!t || !Reader.d) return; ((db.pageNotes[ownerId()] ||= {})[Reader.d.id] ||= []).push({ id: uid('n'), p: Reader.n, t }); save(); f.reset(); Reader.notes(); },
   card(d, f) { if (!d.q.trim() || !d.a.trim()) return err(f, L('Hãy điền cả hai mặt thẻ.', 'Fill in both sides.')); db.cards.push({ id: uid('c'), owner: ownerId(), level: ui.level, topic: d.topic, q: d.q.trim(), a: d.a.trim() }); save(); closeModal(); render(); toast(L('Đã thêm thẻ.', 'Card added.')); }
 });
 Object.assign(C, {
-  lvl(e) { A.level(e.value); }, docBulk(e) { if (e.files.length) stageFiles(e.files); }, stP(e) { ST[e.dataset.v].topic = e.value; }, stK(e) { ST[e.dataset.v].kind = e.value; }, rJump(e) { Reader.show(parseInt(e.value, 10) || Reader.n); }
+  lvl(e) { A.level(e.value); }, docBulk(e) { if (e.files.length) stageFiles(e.files); }, stP(e) { ST[e.dataset.v].topic = e.value; }, stK(e) { ST[e.dataset.v].kind = e.value; }, stY(e) { ST[e.dataset.v].year = e.value; }, rJump(e) { Reader.show(parseInt(e.value, 10) || Reader.n); }
 });
 for (const t of ['dragover', 'dragleave', 'drop']) addEventListener(t, e => { // kéo thả file vào ô tải lên
   const z = e.target.closest?.('.drop'); if (!z) return; e.preventDefault(); z.classList.toggle('over', t === 'dragover');
@@ -185,7 +172,7 @@ Object.assign(ui, { lt: 'all', lq: '' });
 /* Mọi thao tác nhập, sửa đề và tài liệu chỉ chạy khi đang là quản trị viên, kể cả khi bị gọi thẳng */
 for (const [o, names] of [
   [A, 'docEdit docQ stDel stClear tplX tpl imBack imTp imOnly imMore imDrop imDel imAns imSrc imEdit whyEdit qEdit qDel imp exp'],
-  [S, 'stage docE impRead imEdit impSave imp q why'], [C, 'docBulk stP stK impPick imTopic imTwo impFile reTopic'], [I, 'stT imSet']
+  [S, 'stage docE impRead imEdit impSave imp q why'], [C, 'docBulk stP stK stY impPick imTopic imTwo imPk impFile reTopic'], [I, 'stT imSet']
 ]) for (const k of names.split(' ')) { const f = o[k]; o[k] = (...a) => isAdmin() ? f.apply(o, a) : toast(L('Chỉ quản trị viên được nhập và sửa đề, tài liệu.', 'Only administrators can add or edit papers and materials.')); }
 { const out = A.logout; A.logout = () => { ST = []; out(); }; }
-boot();
+if (document.readyState === 'loading') addEventListener('DOMContentLoaded', boot); else boot(); // chờ mọi file mã nạp xong rồi mới dựng trang

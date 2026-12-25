@@ -44,7 +44,7 @@ function sesResult(slot) {
 
 /* ---------- Các ngăn chọn ---------- */
 function examShelves(lv) {
-  const l = allMocks().filter(m => m.level === lv), ex = allExams().filter(e => e.level === lv), sys = l.filter(m => !m.e), S_ = (v, name, exams, own = []) => ({ v, name, papers: papersOf(exams), own });
+  const l = allMocks().filter(m => m.level === lv), ex = allExams().filter(e => e.level === lv && !e.pk), sys = l.filter(m => !m.e), S_ = (v, name, exams, own = []) => ({ v, name, papers: papersOf(exams), own });
   return [S_('free', shelfName(lv, 'free'), ex.filter(e => e.free), sys.filter(m => m.free)), ...(lv === 'cfa1' ? YEARS.map(y => S_(y, shelfName(lv, y), ex.filter(e => !e.free && e.set === y))) : []), S_('sys', shelfName(lv, 'sys'), ex.filter(e => !e.free && (lv !== 'cfa1' || !YEARS.includes(e.set))), sys.filter(m => !m.free))]
     .map(s => {
       const slots = s.papers.flatMap(p => p.have), defs = [...slots.map(x => mockDef(x.k)), ...s.own], done = slots.filter(sesResult).length + s.own.filter(m => myAttempts().some(a => a.examKey === m.k)).length;

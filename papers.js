@@ -20,7 +20,8 @@ const paperPlan = e => (e.level !== 'cfa1' ? CONFIG.levels[e.level]?.plan :  ['2
 let PUB = { exams: [], questions: [] }, SETKEYS = {}, GHKEY = '', GHTOKEN = '';
 const localExams = () => db.exams.filter(canSee);
 const allExams = () => [...localExams(), ...PUB.exams.filter(e => !db.exams.some(x => x.id === e.id)), ...SAMPLE.exams];
-const paperCount = (level, sets) => PUB.exams.filter(e => e.level === level && !e.free && (!sets || sets.includes(e.set))).length;
+const allPacks = () => allExams().filter(e => e.pk); // gói Practice Pack theo năm: cùng cách nhập, mã hóa và đăng như đề, nhưng không tính là đề thi thử
+const paperCount = (level, sets) => PUB.exams.filter(e => e.level === level && !e.pk && !e.free && (!sets || sets.includes(e.set))).length;
 
 /* ---------- Mã hóa ---------- */
 const bytes64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -69,10 +70,11 @@ async function openPapers() { // mở những đề mà máy này đang có khó
 const paperReady = m => !m.e || m.e.sessions.every(s => s.ids.every(id => byId.has(id)));
 
 // Câu hỏi của các đề trong một năm, dùng để luyện theo môn
-const yearQs = y => allExams().filter(e => e.level === 'cfa1' && e.set === y).flatMap(e => e.sessions.flatMap(s => s.ids)).map(id => byId.get(id)).filter(q => q && canUse(q));
+const yearQs = y => allExams().filter(e => e.level === 'cfa1' && !e.pk && e.set === y).flatMap(e => e.sessions.flatMap(s => s.ids)).map(id => byId.get(id)).filter(q => q && canUse(q));
 /* ---------- Quản trị: đăng đề ---------- */
-const setOpts = v => opt([...YEARS.map(y => [y, setName(y)]), ['', setName('')]], v || '');
-const setField = () => `<div><label class="lab" for="is-set">${L('Đề thuộc phần', 'Set')}</label><select id="is-set" name="set" class="fld" data-i="imSet">${setOpts(IM.set)}</select></div>`;
+const setOpts = (v, pk) => opt(pk ? YEARS.map(y => [y, `Practice Pack ${y}`]) : [...YEARS.map(y => [y, setName(y)]), ['', setName('')]], v || '');
+const pkTopic = qs => { const t = new Set(qs.map(q => q.topic)); return t.size === 1 ? [...t][0] : ''; }; // gói chỉ có một môn thì ghi tên môn đó
+const setField = () => `<div><label class="lab" for="is-pk">${L('Dùng làm', 'Use as')}</label><select id="is-pk" name="pk" class="fld" data-c="imPk">${opt([['', L('Đề thi thử', 'Mock exam')], ['1', 'Practice Pack']], IM.pk ? '1' : '')}</select></div><div><label class="lab" for="is-set">${L('Đề thuộc phần', 'Set')}</label><select id="is-set" name="set" class="fld" data-i="imSet">${setOpts(IM.set, IM.pk)}</select></div>`;
 ui.pub = {}; ui.off = {}; // pub: đề mới có đăng hay không; off: đề đang trên website được đánh dấu gỡ
 const pubOn = e => ui.pub[e.id] ?? (e.pub || PUB.exams.some(x => x.id === e.id) || e.shared);
 const pubList = () => [...db.exams.filter(e => e.owner === ownerId()), ...PUB.exams.filter(e => !db.exams.some(x => x.id === e.id))];
@@ -96,7 +98,7 @@ async function localPapers() {
   for (const e of db.exams.filter(e => e.owner === ownerId() && !ui.off[e.id] && (inWeb(e.id) || pubOn(e)))) {
     const ids = e.sessions.flatMap(s => s.ids), raw = ids.map(id => db.custom[id]); if (!ids.length || raw.some(q => !q)) { skip.push(e.name); continue; } // thiếu câu thì không đăng, giữ bản trên web
     const qs = raw.map(({ owner, shared, file, page, exam, is_free, required_plan, level, set, ...q }) => q), h = await sha8(JSON.stringify([qs, e.level, setId(e), !!e.free]));
-    out.set(e.id, { x: { id: e.id, name: e.name, level: e.level, set: e.set || '', free: !!e.free, sessions: e.sessions, breakMin: e.breakMin || 0, ts: e.ts, h, f: fileOf(e.id, h) }, body: async () => JSON.stringify(e.free ? { q: qs } : { enc: await sealQs(qs, SETKEYS[`${e.level}:${setId(e)}`]) }) });
+    out.set(e.id, { x: { id: e.id, name: e.name, level: e.level, set: e.set || '', free: !!e.free, sessions: e.sessions, breakMin: e.breakMin || 0, ts: e.ts, ...(e.pk ? { pk: true, tp: pkTopic(raw) } : {}), h, f: fileOf(e.id, h) }, body: async () => JSON.stringify(e.free ? { q: qs } : { enc: await sealQs(qs, SETKEYS[`${e.level}:${setId(e)}`]) }) });
   }
   return { out, skip };
 }
@@ -172,9 +174,9 @@ const shownName = (e, name) => sesName(examTitle({ ...e, name }));
 function pubRow(e) {
   const mv = canMove(e), c = e.sessions.reduce((s, x) => s + x.ids.length, 0), web = inWeb(e.id), off = !!ui.off[e.id], id = esc(e.id);
   const state = off ? `<span class="tag bad">${L('Sẽ gỡ khỏi website', 'Will be removed')}</span>` : pubDiff(e) ? `<span class="tag blue">${L('Sẽ cập nhật', 'Will be updated')}</span>` : web ? `<span class="tag ok">${L('Đang trên website', 'On the website')}</span>` : pubOn(e) ? `<span class="tag blue">${L('Sẽ đăng', 'Will be published')}</span>` : `<span class="tag">${L('Chỉ trên máy này', 'This device only')}</span>`;
-  const info = `<span><b style="overflow-wrap:anywhere">${esc(sesName(e.name))}</b> ${state}<span class="mut sm" style="display:block">${CONFIG.levels[e.level].name}, ${setName(e.set)}, ${c} ${L('câu', 'questions')}${noSol(e) ? `, <b style="color:var(--warnink)">${noSol(e)} ${L('câu thiếu lời giải', 'without a solution')}</b>` : ''}</span>${wrongLevel(e) ? `<span class="sm b" style="display:block;color:var(--warnink)">${L(`Đề này không có tình huống nên có vẻ là Level I. Học viên Level I chưa thấy đề này. Hãy đổi cấp độ rồi đăng.`, `This paper has no cases, so it looks like Level I. Level I students cannot see it. Change the level, then publish.`)}</span>` : ''}</span>`;
+  const info = `<span><b style="overflow-wrap:anywhere">${esc(sesName(e.name))}</b> ${state}<span class="mut sm" style="display:block">${CONFIG.levels[e.level].name}, ${e.pk ? `Practice Pack ${e.set}` : setName(e.set)}, ${c} ${L('câu', 'questions')}${noSol(e) ? `, <b style="color:var(--warnink)">${noSol(e)} ${L('câu thiếu lời giải', 'without a solution')}</b>` : ''}</span>${wrongLevel(e) ? `<span class="sm b" style="display:block;color:var(--warnink)">${L(`Đề này không có tình huống nên có vẻ là Level I. Học viên Level I chưa thấy đề này. Hãy đổi cấp độ rồi đăng.`, `This paper has no cases, so it looks like Level I. Level I students cannot see it. Change the level, then publish.`)}</span>` : ''}</span>`;
   return `<div class="row wrapx btw" style="padding:14px 18px">${web ? `<div class="grow" style="min-width:220px">${info}</div>` : `<label class="row grow" style="min-width:220px"><input type="checkbox" data-c="pubOn" data-v="${id}" ${pubOn(e) ? 'checked' : ''} style="width:20px;height:20px;flex:none">${info}</label>`}
-    <span class="row wrapx" style="gap:8px">${mv ? `<button class="btn s" data-a="pubName" data-v="${id}">${ico('pencil')}${L('Đổi tên', 'Rename')}</button>` : ''}${!mv ? `<span class="mut sm">${e.free ? L('miễn phí', 'free') : L('trả phí', 'paid')}</span>` : `<select class="fld" style="width:auto" data-c="pubLevel" data-v="${id}" aria-label="${L('Cấp độ', 'Level')}">${opt(Object.entries(CONFIG.levels).filter(([k]) => /^cfa/.test(k)).map(([k, l]) => [k, l.name]), e.level)}</select><select class="fld" style="width:auto" data-c="pubSet" data-v="${id}" aria-label="${L('Phần đề', 'Set')}">${setOpts(e.set)}</select><select class="fld" style="width:auto" data-c="pubFree" data-v="${id}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['', L('Học viên đã mua', 'Buyers')], ['1', L('Miễn phí', 'Free')]], e.free ? '1' : '')}</select>`}${web ? `<button class="btn s ${off ? '' : 'dan'}" data-a="pubOff" data-v="${id}">${off ? L('Giữ lại', 'Keep') : L('Gỡ khỏi web', 'Take down')}</button>` : `<button class="btn ic dan" data-a="exDel" data-v="${id}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(e.name)}">${ico('trash-2')}</button>`}</span></div>`;
+    <span class="row wrapx" style="gap:8px">${mv ? `<button class="btn s" data-a="pubName" data-v="${id}">${ico('pencil')}${L('Đổi tên', 'Rename')}</button>` : ''}${!mv ? `<span class="mut sm">${e.free ? L('miễn phí', 'free') : L('trả phí', 'paid')}</span>` : `<select class="fld" style="width:auto" data-c="pubLevel" data-v="${id}" aria-label="${L('Cấp độ', 'Level')}">${opt(Object.entries(CONFIG.levels).filter(([k]) => /^cfa/.test(k)).map(([k, l]) => [k, l.name]), e.level)}</select><select class="fld" style="width:auto" data-c="pubSet" data-v="${id}" aria-label="${L('Phần đề', 'Set')}">${setOpts(e.set, e.pk)}</select><select class="fld" style="width:auto" data-c="pubFree" data-v="${id}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['', L('Học viên đã mua', 'Buyers')], ['1', L('Miễn phí', 'Free')]], e.free ? '1' : '')}</select>`}${web ? `<button class="btn s ${off ? '' : 'dan'}" data-a="pubOff" data-v="${id}">${off ? L('Giữ lại', 'Keep') : L('Gỡ khỏi web', 'Take down')}</button>` : `<button class="btn ic dan" data-a="exDel" data-v="${id}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(e.name)}">${ico('trash-2')}</button>`}</span></div>`;
 }
 function aPublish() {
   if (!SITE.publicKey) return aBilling();

@@ -47,14 +47,15 @@ function packRows() {
   }).join('');
   return html || `<div class="card mt3"><p class="mut">${L('Không có gói nào khớp. Thử xóa bớt bộ lọc.', 'No matching packs. Try clearing the filters.')}</p></div>`;
 }
-function practice(sub) {
+function practice(sub, y) {
   if (P && P.owner !== ownerId()) P = null;
   if (sub === 'run' && P) return runPractice();
+  if (sub === 'nam') return practiceYear(y);
   const lv = ui.level, r = recall(lv), all = statsOf(lv, r), n = k => all.filter(p => p.st === k).length;
   const head = `<div class="row wrapx btw"><div><h1>Practice Pack</h1><p class="mut mt1">${L('Luyện từng mảng kiến thức, có lời giải ngay sau mỗi câu.', 'Practise one area at a time, with a solution after every question.')}</p></div>${levelTabs()}</div>${P ? `<div class="note mt2 row wrapx btw"><span>${L('Phiên luyện đang dở', 'Unfinished session')}: <b>${esc(sesName(P.title))}</b>, ${L('câu', 'question')} ${P.idx + 1}/${P.items.length}</span><button class="btn s" data-a="go" data-v="practice/run">${L('Làm tiếp', 'Resume')}</button></div>` : ''}`;
   const tabs = `<div class="tabs mt4">${[['', L('Theo môn thi', 'By exam Topic')], ['custom', L('Tự chọn câu', 'Build your own')]].map(([k, t]) => `<button class="${(sub || '') === k ? 'on' : ''}" data-a="go" data-v="practice${k ? '/' + k : ''}">${t}</button>`).join('')}</div>`;
   if (sub === 'custom') return head + tabs + customPractice();
-  return `${head}${todayBox(lv, all, r)}${tabs}
+  return `${head}${todayBox(lv, all, r)}${yearCards()}${tabs}
     <div class="row wrapx mt2" style="gap:8px"><input class="fld" style="flex:1 1 220px;width:auto" type="search" value="${esc(ui.pq)}" data-i="pq" placeholder="${L('Tìm mảng kiến thức, ví dụ duration', 'Find an area, e.g. duration')}" aria-label="${L('Tìm gói', 'Find a pack')}">${[['all', L('Tất cả', 'All'), all.length], ...Object.entries(PSTATE()).map(([k, [, t]]) => [k, t, n(k)])].map(([k, t, c]) => `<button class="btn s ${ui.ps === k ? 'on' : ''}" data-a="ps" data-v="${k}" aria-pressed="${ui.ps === k}">${t} (${c})</button>`).join('')}</div>
     <div id="pkl">${packRows()}</div>`;
 }
@@ -70,13 +71,14 @@ function studySteps(lv, t, all) {
   ];
 }
 function libGrid() {
-  const lv = ui.level, k = plain(ui.lq.trim()), all = statsOf(lv), docs = allDocs().filter(d => d.level === lv && (!k || plain(d.title + ' ' + (d.topic ? topicOf(lv, d.topic).name : '')).includes(k)));
+  const lv = ui.level, k = plain(ui.lq.trim()), all = statsOf(lv), docs = docFilter(allDocs().filter(d => d.level === lv && (!k || plain(`${d.title} ${d.desc || ''} ${d.src || ''} ${d.year || ''} ${d.topic ? topicOf(lv, d.topic).name : ''}`).includes(k))));
   const books = l => `<div class="books">${l.map(bookCard).join('')}</div>`;
   const sec = (t, h) => `<h2 style="margin:0 0 12px">${t}</h2>${h}`;
+  if (docFiltered()) { const l = ui.lt === 'all' ? docs : docs.filter(d => (d.topic || '') === ui.lt); return l.length ? sec(L(`${l.length} tài liệu`, `${l.length} documents`), books(l)) : `<div class="card"><p class="mut">${L('Chưa có tài liệu nào khớp bộ lọc này.', 'No documents match these filters yet.')}</p><button class="btn s mt2" data-a="libReset">${L('Xóa bộ lọc', 'Clear filters')}</button></div>`; }
   if (ui.lt !== 'all' && !k) {
-    const t = ui.lt && topicOf(lv, ui.lt), l = docs.filter(d => (d.topic || '') === ui.lt && (ui.lib === 'all' || d.kind === ui.lib)), kinds = new Set(docs.filter(d => (d.topic || '') === ui.lt).map(d => d.kind));
+    const t = ui.lt && topicOf(lv, ui.lt), l = docs.filter(d => (d.topic || '') === ui.lt);
     return `${t ? `<h2>${t.name}</h2><p class="mut mt1">${L(`Chiếm ${t.weight[0]}–${t.weight[1]}% đề thi. Học theo thứ tự ba bước dưới đây.`, `${t.weight[0]}–${t.weight[1]}% of the exam. Follow the three steps below.`)}</p><div class="grid g3 mt2">${studySteps(lv, t, all).map(([a, v, s, n, d, on], i) => `<button class="card stp" data-a="${a}" data-v="${v}" ${on ? '' : 'disabled'}><span class="mut sm">${L('Bước', 'Step')} ${i + 1}: ${s}</span><b>${n}</b><span class="mut sm">${d}</span></button>`).join('')}</div><div class="mt3"></div>` : ''}
-      ${sec(t ? L('Sách và tài liệu PDF', 'Books and PDFs') : L('Dùng cho mọi môn', 'For all Topics'), `${kinds.size > 1 ? `<div class="row wrapx" style="gap:6px;margin-bottom:14px">${[['all', L('Mọi loại', 'All types')], ...KINDS().filter(x => kinds.has(x[0]))].map(([v, n]) => `<button class="btn s ${ui.lib === v ? 'on' : ''}" data-a="libK" data-v="${v}" aria-pressed="${ui.lib === v}">${n}</button>`).join('')}</div>` : ''}${l.length ? books(l) : `<div class="card"><p class="mut">${isAdmin() ? L('Môn này chưa có file PDF. Thả file vào ô phía trên để thêm.', 'No PDFs for this Topic yet. Drop files into the box above.') : L('Môn này chưa có file PDF. Bạn học theo ba bước ở trên nhé.', 'No PDFs for this Topic yet. Use the three steps above.')}</p></div>`}`)}`;
+      ${sec(t ? L('Sách và tài liệu PDF', 'Books and PDFs') : L('Dùng cho mọi môn', 'For all Topics'), `${l.length ? books(l) : `<div class="card"><p class="mut">${isAdmin() ? L('Môn này chưa có file PDF. Thả file vào ô phía trên để thêm.', 'No PDFs for this Topic yet. Drop files into the box above.') : L('Môn này chưa có file PDF. Bạn học theo ba bước ở trên nhé.', 'No PDFs for this Topic yet. Use the three steps above.')}</p></div>`}`)}`;
   }
   const gen = docs.filter(d => !d.topic), own = docs.filter(d => d.topic);
   const table = sessionGroups(lv).map(([name, ts]) => {
@@ -87,12 +89,12 @@ function libGrid() {
   return `${sec(L('Học theo môn', 'Study by Topic'), table)}${gen.length ? `<div class="mt4"></div>${sec(L('Dùng cho mọi môn', 'For all Topics'), books(gen))}` : ''}${own.length ? `<div class="mt4"></div>${sec(L('Sách và tài liệu theo môn', 'Books by Topic'), books(own))}` : ''}`;
 }
 function library() {
-  const lv = ui.level, docs = allDocs().filter(d => d.level === lv), n = t => docs.filter(d => (d.topic || '') === t).length, mine = db.docs.filter(d => d.owner === ownerId());
+  const lv = ui.level, docs = allDocs().filter(d => d.level === lv), n = t => docs.filter(d => (d.topic || '') === t).length, wait = drafts().filter(d => !webDoc(d.id) || docDiff(d)).length;
   const item = ([v, t, c]) => `<button class="${ui.lt === v ? 'on' : ''}" data-a="lt" data-v="${v}" aria-pressed="${ui.lt === v}"><span>${t}</span>${c ? `<span class="num">${c}</span>` : ''}</button>`;
-  return `<div class="row wrapx btw"><div><h1>${L('Tủ tài liệu', 'Library')}</h1><p class="mut mt1">${L('Chọn một môn, rồi đọc, ghi nhớ và luyện.', 'Pick a Topic, then read, recall and practise.')}</p></div>${levelTabs()}</div>
-  ${isAdmin() ? `<label class="drop mt3">${ico('upload')}<span class="b" style="display:block">${L('Thả tài liệu PDF vào đây, hoặc bấm để chọn', 'Drop PDFs here, or click to choose')}</span><span class="mut sm">${ui.lt !== 'all' && ui.lt ? L(`File mới sẽ vào môn ${topicOf(lv, ui.lt).name}`, `New files go to ${topicOf(lv, ui.lt).name}`) : L('Nhiều file một lần, tối đa 200 MB mỗi file. Môn được đề xuất tự động.', 'Many files at once, up to 200 MB each. Topics are suggested.')}</span><input type="file" accept="application/pdf,.pdf" multiple data-c="docBulk"></label>${ST.length ? stageBox() : ''}` : ''}
-  <div class="packs mt3"><aside class="card"><label class="lab" for="lq">${L('Tìm tài liệu', 'Find a document')}</label><input id="lq" class="fld" type="search" value="${esc(ui.lq)}" data-i="lq" placeholder="${L('Tên môn hoặc tài liệu', 'Topic or title')}"><div class="side mt2">${[['all', L('Tất cả môn', 'All Topics'), 0], ['', L('Dùng cho mọi môn', 'For all Topics'), n('')]].map(item).join('')}</div>${sessionGroups(lv).map(([name, ts]) => `${name ? `<p class="lab mt2">${name}</p>` : ''}<div class="side">${ts.map(t => item([t.id, t.name, n(t.id)])).join('')}</div>`).join('')}</aside><div id="libg">${libGrid()}</div></div>
-  ${isAdmin() ? `<p class="mut sm mt2">${mine.length ? L(`Tài liệu của bạn: ${mine.length} file, ${mb(mine.reduce((s, d) => s + (d.size || 0), 0))}. `, `Yours: ${mine.length} files, ${mb(mine.reduce((s, d) => s + (d.size || 0), 0))}. `) : ''}${L('File PDF chỉ lưu trong trình duyệt này, học viên chưa thấy. Hãy tải tài liệu bạn có quyền sử dụng.', 'PDFs stay in this browser and students cannot see them. Upload only material you have the right to use.')}</p>` : ''}`;
+  return `<div class="row wrapx btw"><div><h1>${L('Tủ tài liệu', 'Library')}</h1><p class="mut mt1">${L('Chọn một môn, rồi đọc, ghi nhớ và luyện.', 'Pick a Topic, then read, recall and practise.')}</p></div><div class="row wrapx">${levelTabs()}${isAdmin() ? `<button class="btn s" data-a="go" data-v="admin/docs">${ico('upload')}${L('Đăng tài liệu', 'Publish documents')}</button>` : ''}</div></div>
+  ${isAdmin() ? `<label class="drop mt3">${ico('upload')}<span class="b" style="display:block">${L('Thả tài liệu PDF vào đây, hoặc bấm để chọn', 'Drop PDFs here, or click to choose')}</span><span class="mut sm">${ui.lt !== 'all' && ui.lt ? L(`File mới sẽ vào môn ${topicOf(lv, ui.lt).name}`, `New files go to ${topicOf(lv, ui.lt).name}`) : L('Nhiều file một lần, tối đa 25 MB mỗi file. Môn được đề xuất tự động.', 'Many files at once, up to 25 MB each. Topics are suggested.')}</span><input type="file" accept="application/pdf,.pdf" multiple data-c="docBulk"></label>${ST.length ? stageBox() : ''}${wait ? `<p class="note mt2 row wrapx btw"><span>${L(`${wait} tài liệu có thay đổi chưa đăng, học viên chưa thấy.`, `${wait} documents have unpublished changes.`)}</span><button class="btn s" data-a="go" data-v="admin/docs">${L('Mở trang đăng', 'Open publishing')}</button></p>` : ''}` : ''}
+  ${docBar()}
+  <div class="packs mt3"><aside class="card"><label class="lab" for="lq">${L('Tìm tài liệu', 'Find a document')}</label><input id="lq" class="fld" type="search" value="${esc(ui.lq)}" data-i="lq" placeholder="${L('Tên môn hoặc tài liệu', 'Topic or title')}"><div class="side mt2">${[['all', L('Tất cả môn', 'All Topics'), 0], ['', L('Dùng cho mọi môn', 'For all Topics'), n('')]].map(item).join('')}</div>${sessionGroups(lv).map(([name, ts]) => `${name ? `<p class="lab mt2">${name}</p>` : ''}<div class="side">${ts.map(t => item([t.id, t.name, n(t.id)])).join('')}</div>`).join('')}</aside><div id="libg">${libGrid()}</div></div>`;
 }
 
 Object.assign(ui, { ps: 'all' });

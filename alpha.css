@@ -155,3 +155,25 @@ h1,h2,.big{font-weight:500;letter-spacing:-.035em}
 @media(max-width:359px){.top .btn.ic{width:38px}.lvsel{max-width:92px}.logo::before{display:none}}
 @media(max-width:480px){.logo>span{display:none}.a-steps{grid-template-columns:minmax(0,1fr)}.a-steps li+li{border-left:0;border-top:1px solid var(--line)}.a-steps li{display:grid;grid-template-columns:30px 1fr;column-gap:14px}.a-steps h3{margin:3px 0 4px}.a-steps p{grid-column:2}}
 @media(prefers-reduced-motion:reduce){.a-tick>div,.a-mq>div{animation:none}.a-lv button:hover{transform:none}}
+
+/* ---------- Tài liệu: thẻ, trang chi tiết, bộ lọc ---------- */
+.ddc{display:flex;flex-direction:column;justify-content:space-between;gap:14px;min-height:190px;text-align:left}.ddc b{margin-top:0}
+.ddc.note{background:#25304A;border-left-color:#62D2A8;color:#fff}.ddc.form{background:#1F5C57;border-left-color:var(--gold)}.ddc.pp{background:#3A4775;border-left-color:#8FB4FF}.ddc.bank{background:#5B3F63;border-left-color:var(--gold)}
+.ddc-t{display:flex;flex-wrap:wrap;gap:6px}.ddc-t i{font:500 .72rem/1 var(--mono);padding:5px 7px;background:rgb(255 255 255/.16);font-style:normal}.ddc-t .n{background:var(--gold);color:#25304A;font-weight:700}
+div.ddc{min-height:260px;padding:22px}div.ddc b{font-size:1.45rem}
+.ddc-b{padding:13px 15px}.ddc-b p+p{margin-top:4px}.ddc-d{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ddp{display:grid;grid-template-columns:270px minmax(0,1fr);gap:32px;align-items:start}.ddp h1{overflow-wrap:anywhere}.ddp-d{white-space:pre-line;max-width:68ch}
+.ddp-t{list-style:decimal;padding-left:42px}.ddp-t li{padding:5px 0;overflow-wrap:anywhere}
+.ddp-f{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px 24px}.ddp-f dt{color:var(--mut);font-size:.85rem}.ddp-f dd{font-weight:600;margin:2px 0 0;overflow-wrap:anywhere}
+.dfl{padding:6px 18px}.dfl-r{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;align-items:center;padding:10px 0}.dfl-r+.dfl-r{border-top:1px solid var(--line)}.dfl-r>span{color:var(--mut);font-size:.88rem}
+.dfl-r>div{display:flex;flex-wrap:wrap;gap:6px}.dfl-r button{padding:7px 12px;font-size:.9rem;border:1px solid var(--line);background:var(--card)}.dfl-r button:hover{border-color:var(--blue)}.dfl-r button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:600}.dfl-r select{width:auto;min-height:38px;padding:5px 10px}
+
+/* ---------- Practice Pack theo năm ---------- */
+.dyk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.dyk button{background:var(--card);border:1px solid var(--line);padding:15px 16px;text-align:left}.dyk button:hover{border-color:var(--blue)}
+.dyk b{display:flex;align-items:center;gap:8px;font:600 1.5rem/1.2 var(--serif)}.dyk b svg{width:15px;height:15px;color:var(--mut)}.dyk span{display:block;color:var(--mut);font-size:.88rem;margin-top:4px}
+.dyk .soon b{color:var(--mut)}.dyk .on{border-color:var(--navy);background:var(--bluebg)}.dark .dyk .on{border-color:var(--blueink)}
+.dpr{display:grid;grid-template-columns:minmax(0,1fr) 76px 76px auto;gap:14px;align-items:center;padding:14px 18px}.dpr+.dpr{border-top:1px solid var(--line)}.dpr b{display:block;overflow-wrap:anywhere}.dpr-s{display:block;font:500 .74rem/1.5 var(--mono);color:var(--mut)}.dpr-n{color:var(--mut);font-size:.88rem;text-align:right}.dpr-b{gap:8px;justify-content:flex-end}
+@media(max-width:760px){.ddp{grid-template-columns:minmax(0,1fr);gap:20px}div.ddc{min-height:170px}.dfl-r{grid-template-columns:minmax(0,1fr);gap:7px}.dyk{grid-template-columns:repeat(2,minmax(0,1fr))}.dpr{grid-template-columns:auto auto minmax(0,1fr);gap:8px 14px}.dpr>.grow{grid-column:1/-1}.dpr-n{text-align:left}}
+/* Tai khoan quan tri co them o chon cap do nen dau trang can gon hon */
+@media(max-width:1400px){.top:has(.lvsel) .uname{display:none}.top:has(.lvsel) .nav button{padding-left:8px;padding-right:8px}}
+@media(max-width:480px){.top:has(.lvsel) .wrap{gap:10px;padding:0 12px}}
