@@ -171,8 +171,8 @@ Object.assign(I, { stT(e) { ST[e.dataset.v].title = e.value; }, lq(e) { ui.lq = 
 Object.assign(ui, { lt: 'all', lq: '' });
 /* Mọi thao tác nhập, sửa đề và tài liệu chỉ chạy khi đang là quản trị viên, kể cả khi bị gọi thẳng */
 for (const [o, names] of [
-  [A, 'docEdit docQ stDel stClear tplX tpl imBack imTp imOnly imMore imDrop imDel imAns imSrc imEdit whyEdit qEdit qDel imp exp'],
-  [S, 'stage docE impRead imEdit impSave imp q why'], [C, 'docBulk stP stK stY impPick imTopic imTwo imPk impFile reTopic'], [I, 'stT imSet']
+  [A, 'docEdit docQ stDel stClear tplX tpl imBack impUse upDel imJump imKeep imNoFig imFig imKeys imAdd imTp imMore imDrop imDel imAns imSrc imEdit whyEdit qEdit qDel imp exp'],
+  [S, 'stage docE impRead imKeys imEdit impSave imp q why'], [C, 'docBulk stP stK stY impPick upRole impLv impAns imAll imTopic imTwo imPk impFile reTopic'], [I, 'stT imSet impT']
 ]) for (const k of names.split(' ')) { const f = o[k]; o[k] = (...a) => isAdmin() ? f.apply(o, a) : toast(L('Chỉ quản trị viên được nhập và sửa đề, tài liệu.', 'Only administrators can add or edit papers and materials.')); }
 { const out = A.logout; A.logout = () => { ST = []; out(); }; }
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', boot); else boot(); // chờ mọi file mã nạp xong rồi mới dựng trang

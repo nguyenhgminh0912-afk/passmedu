@@ -2,7 +2,7 @@
 /* ================= ĐĂNG NHIỀU ĐỀ MỘT LƯỢT =================
    Chọn nhiều file, hệ thống đọc lần lượt, tự ghép Session 1 với Session 2, rồi lưu và đăng cùng lúc. */
 let BQ = [];
-const RX_SES = /(?:[ _\-.]+|(?<=\d)|^)(?:session|phiên|phien|ses|s)[ _\-.]*([12])(?!\d)/i;
+const RX_SES = /(?:[ _\-.]+|(?<=\d)|^)(?:session|phiên|phien|ses|ss|s)[ _\-.]*([12])(?!\d)/i;
 const noExt = s => s.normalize('NFC').replace(/\.[^.]+$/, '');
 const paperName = s => noExt(s).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
 function bulkGroups(files) {
@@ -21,13 +21,13 @@ const bulkDup = x => allExams().some(e => plain(e.name).trim() === plain(x.im.na
 const bulkSel = () => BQ.filter(x => x.on && bulkOk(x));
 async function bulkRead(groups, level) {
   if (!isAdmin()) return;
-  const add = groups.map(g => ({ id: uid('b'), files: g.files, name: g.name, level, st: 'wait', im: null, on: true, aud: 'pro', err: '', py: ui.impY })); BQ.push(...add); go('import');
+  const add = groups.map(g => ({ id: uid('b'), files: g.files, ans: g.ans || [], name: g.name, level, st: 'wait', im: null, on: true, aud: 'pro', err: '', py: ui.impY })); BQ.push(...add); go('import');
   const paint = () => { if (parts()[0] === 'import' && !IM && !/INPUT|SELECT/.test(document.activeElement?.tagName)) render(); };
   for (const x of add) {
     if (!BQ.includes(x)) continue; x.st = 'read'; paint();
     try {
-      const st = () => {}, { r, level: lv } = await readFit(async v => x.files.length === 2 ? readTwo(x.files, v, st) : readAny(x.files[0], v, st), level), keep = IM; x.level = lv;
-      try { finish(r, lv, x.files[0], x.files[0].name, x.py); x.im = IM; } finally { IM = keep; }
+      const st = t => { x.msg = t; const e = $(`[data-bq="${x.id}"]`); if (e) e.textContent = t; }, { r, level: lv } = await readFit(async v => readGroup(x.files, x.ans, v, st), level), keep = IM; x.level = lv;
+      try { finish(r, lv, x.files[0], x.name + '.' + x.files[0].name.split('.').pop(), x.py); x.im = IM; } finally { IM = keep; }
       x.im.name = x.name; x.im.bulk = x.id; x.st = 'ok'; x.on = !bulkDup(x);
     } catch (e) { console.warn(e); x.st = 'bad'; x.err = e.message; }
     await new Promise(r => setTimeout(r)); paint();
@@ -36,7 +36,7 @@ async function bulkRead(groups, level) {
 }
 function bulkRow(x, i) {
   const del = `<button type="button" class="btn ic" data-a="bqDel" data-v="${x.id}" aria-label="${L('Bỏ khỏi danh sách', 'Remove from the list')} ${esc(x.name)}">${ico('x')}</button>`;
-  if (x.st !== 'ok') return `<div class="bq"><span></span><div class="grow"><b style="overflow-wrap:anywhere">${esc(x.name)}</b><p class="sm ${x.st === 'bad' ? 'err' : 'mut'}">${x.st === 'bad' ? esc(x.err) : x.st === 'read' ? L('Đang đọc…', 'Reading…') : L('Đang chờ', 'Waiting')}</p></div>${del}</div>`;
+  if (x.st !== 'ok') return `<div class="bq"><span></span><div class="grow"><b style="overflow-wrap:anywhere">${esc(x.name)}</b><p class="sm ${x.st === 'bad' ? 'err' : 'mut'}" data-bq="${x.id}">${x.st === 'bad' ? esc(x.err) : x.st === 'read' ? esc(x.msg || L('Đang đọc…', 'Reading…')) : L('Đang chờ', 'Waiting')}</p></div>${del}</div>`;
   const m = x.im, bad = bulkBad(x), tq = bulkAsk(x), no = m.qs.filter(q => !exOf(q)).length, dup = bulkDup(x), nx = BQ[i + 1], join = !m.pk && !m.two && nx?.st === 'ok' && !nx.im.two && nx.level === x.level;
   return `<div class="bq"><input type="checkbox" data-c="bqOn" data-v="${x.id}" ${x.on && bulkOk(x) ? 'checked' : ''} ${bulkOk(x) ? '' : 'disabled'} aria-label="${L('Chọn đề', 'Select')} ${esc(m.name)}">
     <div class="grow"><input class="fld" value="${esc(m.name)}" data-i="bqName" data-v="${x.id}" aria-label="${L('Tên đề', 'Name')}"><p class="sm mut mt1">${CONFIG.levels[m.level].name}, ${m.qs.length} ${L('câu', 'questions')}, ${m.two ? L('hai phiên', 'two sessions') : L('một phiên', 'one session')}, ${m.min} ${L('phút mỗi phiên', 'minutes each')}</p>
@@ -55,7 +55,7 @@ const bqOf = v => BQ.find(x => x.id === v);
 Object.assign(A, {
   bqDel(v) { BQ = BQ.filter(x => x.id !== v); render(); },
   bqClear() { ask(L('Bỏ danh sách này?', 'Clear this list?'), L('Các đề chưa lưu trong danh sách sẽ bị bỏ. File gốc trên máy bạn vẫn còn.', 'Unsaved papers in the list are dropped. Your original files are kept.'), L('Bỏ danh sách', 'Clear'), () => { BQ = []; IM = null; render(); }, true); },
-  bqEdit(v) { const x = bqOf(v); if (!x?.im) return; IM = x.im; IM.only = bulkBad(x) > 0; IM.tp = !IM.only && bulkAsk(x) ? 'low' : ''; IM.shown = 40; render(); scrollTo(0, 0); },
+  bqEdit(v) { const x = bqOf(v); if (!x?.im) return; IM = x.im; IM.tp = bulkBad(x) ? 'bad' : bulkAsk(x) ? 'low' : ''; IM.shown = 40; render(); scrollTo(0, 0); },
   bqJoin(v) {
     const i = BQ.findIndex(x => x.id === v), a = BQ[i], b = BQ[i + 1]; if (!a?.im || !b?.im) return;
     const part = (m, p) => m.qs.map(q => ({ ...q, part: p, page: undefined, v: q.v && { ...q.v, id: `j${p}${q.v.id}` } })), m = a.im;
