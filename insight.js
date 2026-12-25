@@ -276,9 +276,10 @@ Object.assign(A, {
   pack(v) {
     const p = packList(ui.level).find(x => x.id === v), l = p.qs.filter(canUse); if (!p.qs.length) return toast(L('Gói này chưa có câu hỏi.', 'This pack has no questions yet.'));
     if (!l.length) return upgrade(CONFIG.levels[ui.level].plan, L('Gói này thuộc Pro.', 'This pack is part of Pro.'));
-    startPractice(shuffle(l).slice(0, 20), 'tutor', p.n);
+    const r = recall(ui.level), rank = q => (!r.has(q.id) ? 0 : r.get(q.id).ok ? 2 : 1); // câu chưa làm trước, rồi câu sai, rồi câu đã đúng
+    startPractice(shuffle(l).sort((a, b) => rank(a) - rank(b)).slice(0, 20), 'tutor', p.n);
   },
-  pt(v) { ui.pt = v; render(); }, topicPack(v) { ui.level = 'cfa1'; ui.pt = v; go('practice'); },
+  pt(v) { ui.pt = v; render(); },
   mt(v) { ui.mt = v; ui.mn = 20; render(); }, mMore() { ui.mn += 20; render(); },
   redo() { const l = mistakes(ui.level).filter(i => ui.mt === 'all' || i.topic === ui.mt).map(i => byId.get(i.id)).filter(canUse); startPractice(shuffle(l).slice(0, 20), 'tutor', L('Làm lại câu sai', 'Redo mistakes')); },
   planNew() {

@@ -21,45 +21,6 @@ function packStat(p, r) {
 const statsOf = (lv, r = recall(lv)) => packList(lv).filter(p => p.qs.length).map(p => packStat(p, r));
 const sessionGroups = lv => { const t = topics(lv).filter(x => x.weight[1]); return lv === 'cfa1' ? [[L('Phiên 1 của đề thi', 'Exam session 1'), t.filter(x => SES1.includes(x.id))], [L('Phiên 2 của đề thi', 'Exam session 2'), t.filter(x => !SES1.includes(x.id))]] : [['', t]]; };
 
-/* ---------- Practice Pack ---------- */
-function todayBox(lv, all, r) {
-  const due = dueQs(lv, r).length, weak = all.filter(p => p.did >= 2 && p.score < 70 && p.open).sort((a, b) => a.score - b.score)[0], next = all.find(p => p.st === 'new' && p.open) || all.find(p => p.st === 'doing' && p.did < p.open);
-  const box = (n, t, d, btn) => `<div class="card tdy"><h3>${t}</h3><p class="mut sm">${d}</p>${btn}</div>`;
-  return `<section class="mt3" aria-label="${L('Nên học hôm nay', 'Suggested today')}"><h2>${L('Nên học hôm nay', 'Suggested today')}</h2><div class="grid g3 mt2">
-    ${box(1, L('Ôn câu đến hạn', 'Review due questions'), due ? L(`${due} câu đã tới lúc ôn lại để khỏi quên.`, `${due} questions are due before you forget them.`) : r.size ? L('Hôm nay chưa có câu nào đến hạn.', 'Nothing is due today.') : L('Sau khi bạn làm bài, câu cần ôn sẽ hiện ở đây theo lịch.', 'Once you practise, questions return here on schedule.'), `<button class="btn s ${due ? 'pri' : ''}" data-a="dueGo" ${due ? '' : 'disabled'}>${due ? L(`Ôn ${Math.min(due, 20)} câu`, `Review ${Math.min(due, 20)}`) : L('Chưa có câu', 'None yet')}</button>`)}
-    ${box(2, L('Sửa điểm yếu nhất', 'Fix your weakest area'), weak ? `${esc(weak.n)}: ${L(`đúng ${weak.ok}/${weak.did} câu.`, `${weak.ok} of ${weak.did} correct.`)}` : L('Chưa thấy mảng nào dưới 70%.', 'No area is below 70% so far.'), `<button class="btn s ${weak && !due ? 'pri' : ''}" data-a="pack" data-v="${weak?.id || ''}" ${weak ? '' : 'disabled'}>${weak ? L('Luyện lại', 'Practise again') : L('Chưa có', 'None yet')}</button>`)}
-    ${box(3, L('Học phần tiếp theo', 'Continue the course'), next ? `${esc(shortT(lv, next.t))}: ${esc(next.n)}.` : L('Bạn đã làm hết các gói đang mở.', 'You have finished every open pack.'), `<button class="btn s ${!weak && !due && next ? 'pri' : ''}" data-a="pack" data-v="${next?.id || ''}" ${next ? '' : 'disabled'}>${next ? L('Bắt đầu', 'Start') : L('Đã xong', 'Done')}</button>`)}</div></section>`;
-}
-function packLine(p) {
-  const [c, t] = PSTATE()[p.st];
-  return `<div class="pk"><div class="grow"><b>${esc(p.n)}</b><span class="mut sm" style="display:block">${p.did ? L(`Đã làm ${p.did}/${p.qs.length} câu, đúng ${p.score}%`, `${p.did}/${p.qs.length} done, ${p.score}% correct`) : `${p.qs.length} ${L('câu', p.qs.length > 1 ? 'questions' : 'question')}`}</span></div><span class="tag ${c}">${t}</span><button class="btn s" data-a="pack" data-v="${p.id}">${p.open ? (p.did ? L('Luyện tiếp', 'Continue') : L('Luyện', 'Practise')) : ico('lock') + L('Mở khóa', 'Unlock')}</button></div>`;
-}
-function packRows() {
-  const lv = ui.level, k = plain(ui.pq.trim()), all = statsOf(lv), hit = p => (ui.ps === 'all' || p.st === ui.ps) && (!k || plain(p.n + ' ' + topicOf(lv, p.t).name).includes(k)), auto = k || ui.ps !== 'all';
-  const html = sessionGroups(lv).map(([name, ts]) => {
-    const rows = ts.map(t => {
-      const mine = all.filter(p => p.t === t.id), l = mine.filter(hit); if (!l.length) return '';
-      const n = mine.reduce((s, p) => s + p.qs.length, 0), did = mine.reduce((s, p) => s + p.did, 0), ok = mine.reduce((s, p) => s + p.ok, 0), on = auto || ui.pt === t.id, sc = did ? pct(ok, did) : null;
-      return `<div class="tp ${on ? 'on' : ''}"><button class="tph" data-a="pt" data-v="${on && !auto ? 'all' : t.id}" aria-expanded="${!!on}"><span class="grow"><b>${t.name}</b><span class="mut sm" style="display:block">${L(`${t.weight[0]}–${t.weight[1]}% đề thi, ${mine.length} gói, ${n} câu`, `${t.weight[0]}–${t.weight[1]}% of the exam, ${mine.length} packs, ${n} questions`)}</span></span><span class="tpp"><span class="pbar"><b style="width:${pct(did, n)}%"></b></span><span class="mut sm num">${L(`Đã làm ${did}/${n}`, `${did}/${n} done`)}</span></span><span class="tps">${sc === null ? '' : `<span class="tag ${band(sc)[0]}">${sc}%</span>`}</span>${ico(on ? 'chevron-up' : 'chevron-down')}</button>
-        ${on ? `<div class="tpb">${l.map(packLine).join('')}<div class="row wrapx tpl"><button class="link" data-a="go" data-v="learn/${lv}/${t.id}">${L('Đọc Key Notes', 'Read Key Notes')}</button>${deck(lv, t.id).length ? `<button class="link" data-a="deck" data-v="${lv}/${t.id}">Flashcard</button>` : ''}<button class="link" data-a="drill" data-v="${lv}/${t.id}">${L('Trộn 15 câu cả môn', 'Mix 15 from this Topic')}</button></div></div>` : ''}</div>`;
-    }).join('');
-    return rows ? `${name ? `<h2 class="mt3" style="margin-bottom:10px;font-size:1.15rem">${name}</h2>` : '<div class="mt3"></div>'}<div class="card list">${rows}</div>` : '';
-  }).join('');
-  return html || `<div class="card mt3"><p class="mut">${L('Không có gói nào khớp. Thử xóa bớt bộ lọc.', 'No matching packs. Try clearing the filters.')}</p></div>`;
-}
-function practice(sub, y) {
-  if (P && P.owner !== ownerId()) P = null;
-  if (sub === 'run' && P) return runPractice();
-  if (sub === 'nam') return practiceYear(y);
-  const lv = ui.level, r = recall(lv), all = statsOf(lv, r), n = k => all.filter(p => p.st === k).length;
-  const head = `<div class="row wrapx btw"><div><h1>Practice Pack</h1><p class="mut mt1">${L('Luyện từng mảng kiến thức, có lời giải ngay sau mỗi câu.', 'Practise one area at a time, with a solution after every question.')}</p></div>${levelTabs()}</div>${P ? `<div class="note mt2 row wrapx btw"><span>${L('Phiên luyện đang dở', 'Unfinished session')}: <b>${esc(sesName(P.title))}</b>, ${L('câu', 'question')} ${P.idx + 1}/${P.items.length}</span><button class="btn s" data-a="go" data-v="practice/run">${L('Làm tiếp', 'Resume')}</button></div>` : ''}`;
-  const tabs = `<div class="tabs mt4">${[['', L('Theo môn thi', 'By exam Topic')], ['custom', L('Tự chọn câu', 'Build your own')]].map(([k, t]) => `<button class="${(sub || '') === k ? 'on' : ''}" data-a="go" data-v="practice${k ? '/' + k : ''}">${t}</button>`).join('')}</div>`;
-  if (sub === 'custom') return head + tabs + customPractice();
-  return `${head}${todayBox(lv, all, r)}${yearCards()}${tabs}
-    <div class="row wrapx mt2" style="gap:8px"><input class="fld" style="flex:1 1 220px;width:auto" type="search" value="${esc(ui.pq)}" data-i="pq" placeholder="${L('Tìm mảng kiến thức, ví dụ duration', 'Find an area, e.g. duration')}" aria-label="${L('Tìm gói', 'Find a pack')}">${[['all', L('Tất cả', 'All'), all.length], ...Object.entries(PSTATE()).map(([k, [, t]]) => [k, t, n(k)])].map(([k, t, c]) => `<button class="btn s ${ui.ps === k ? 'on' : ''}" data-a="ps" data-v="${k}" aria-pressed="${ui.ps === k}">${t} (${c})</button>`).join('')}</div>
-    <div id="pkl">${packRows()}</div>`;
-}
-
 /* ---------- Tủ tài liệu ---------- */
 // Ba bước cho mỗi môn: đọc, nhớ, luyện
 function studySteps(lv, t, all) {
@@ -101,5 +62,4 @@ Object.assign(ui, { ps: 'all' });
 Object.assign(A, {
   ps(v) { ui.ps = v; render(); },
   dueGo() { const l = dueQs(ui.level).slice(0, 20); startPractice(shuffle(l), 'tutor', L('Ôn câu đến hạn', 'Due for review')); },
-  topicPk(v) { const [lv, t] = v.split('/'); ui.level = lv; ui.pt = t; ui.pq = ''; ui.ps = 'all'; go('practice'); }
 });
