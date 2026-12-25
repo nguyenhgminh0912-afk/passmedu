@@ -73,18 +73,44 @@ async function ocrPages(pdf, list, st) {
   tessLib ||= import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js').then(m => m.default || m);
   const T = await tessLib.catch(() => { tessLib = null; throw Error(L('Không tải được bộ nhận dạng chữ cho file scan. Kiểm tra mạng rồi thử lại.', 'Could not load text recognition for this scan. Check your connection.')); });
   const out = Array(list.length).fill(null).map(() => []), n = Math.min(list.length, Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) >> 1))), S_ = 2.6; let next = 0, done = 0;
-  const job = async () => {
-    const w = await T.createWorker('eng');
+  const draw = async (p, S) => { const pg = await pdf.getPage(p), v = pg.getViewport({ scale: S }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; await pg.render({ canvasContext: c.getContext('2d', { willReadFrequently: true }), viewport: v, intent: 'print' }).promise; pg.cleanup(); return { c, H: v.height / S }; };
+  let rest = list.map((_, k) => k), vi = false; const tell = () => st(L(`Đang nhận dạng chữ, xong ${done}/${list.length} trang…`, `Recognising text, ${done} of ${list.length} pages…`));
+  // PP-OCRv6 trên card đồ họa đọc chính xác nhất. Trang tiếng Việt, máy quá chậm hoặc gặp lỗi thì để Tesseract đọc
+  const P = await fineOcr(), slow = [];
+  if (P) { tell(); for (const k of [...rest]) {
     try {
-      while (next < list.length) {
-        const k = next++, pg = await pdf.getPage(list[k]), v = pg.getViewport({ scale: S_ }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height;
-        await pg.render({ canvasContext: c.getContext('2d'), viewport: v, intent: 'print' }).promise; pg.cleanup();
-        const tabs = ruled(c, S_, list[k]); flipBoxes(c, S_); const { data } = await w.recognize(c); c.width = 0;
-        out[k] = (data.lines || []).map(l => ocrLine(l, S_, list[k], v.height / S_)).filter(Boolean); out[k].tabs = tabs; st(L(`Đang nhận dạng chữ, xong ${++done}/${list.length} trang…`, `Recognising text, ${done} of ${list.length} pages…`));
+      const t0 = performance.now(), { c, H } = await draw(list[k], S_), tabs = ruled(c, S_, list[k]); flipBoxes(c, S_); const [r] = await P.predict(c, { textDetLimitSideLen: 1280, textDetLimitType: 'max' }); c.width = 0;
+      const ls = fineLines(r.items).map(l => ocrLine(l, S_, list[k], H)).filter(Boolean), tx = ls.map(l => l.t).join(' ').replace(/câu(?=\s*\d)/gi, '');
+      if ((tx.match(/[đăơưàáâãèéêìíòóôõùúýạảấầậếềệốồộớờợứừựịọụ]/gi) || []).length > Math.max(5, tx.length * .012)) vi = true; else if (ls.length) { ls.tabs = tabs; out[k] = ls; rest = rest.filter(x => x !== k); done++; tell(); }
+      slow.push(performance.now() - t0); if (slow.length > 2 && slow.slice(-2).every(x => x > 15000)) break;
+    } catch (e) { console.warn(e); break; }
+  } }
+  if (rest.length && !vi) { // chưa rõ ngôn ngữ: xem thử trang cuối và trang giữa
+    const w = await T.createWorker(['eng', 'vie']); for (const k of new Set([rest.at(-1), rest[rest.length >> 1]])) { const { c } = await draw(list[k], 1.8), tx = (await w.recognize(c)).data.text.replace(/câu(?=\s*\d)/gi, ''); c.width = 0; if ((tx.match(/[đăơưạảấầẩậếềểệốồổộớờởợứừửựịọụ]/gi) || []).length > Math.max(5, tx.length * .012)) vi = true; } await w.terminate();
+  }  if (!rest.length) return out;
+  const job = async () => {
+    const w = await T.createWorker(vi ? ['eng', 'vie'] : 'eng');
+    try {
+      while (next < rest.length) {
+        const k = rest[next++], { c, H } = await draw(list[k], S_), tabs = ruled(c, S_, list[k]); flipBoxes(c, S_); const { data } = await w.recognize(c); c.width = 0;
+        out[k] = (data.lines || []).map(l => ocrLine(l, S_, list[k], H)).filter(Boolean); out[k].tabs = tabs; done++; tell();
       }
     } finally { await w.terminate(); }
   };
-  await Promise.all(Array.from({ length: n }, job)); return out;
+  await Promise.all(Array.from({ length: Math.min(n, rest.length) }, job)); return out;
+}let finePr;
+function fineOcr() { // PaddleOCR.js chạy trong trình duyệt; không tải được thì giữ kết quả lần đọc đầu
+  return finePr ||= (async () => {
+    if (!navigator.gpu || !await navigator.gpu.requestAdapter().catch(() => null)) return null;
+    const load = import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm').then(m => m.PaddleOCR.create({ lang: 'en', ocrVersion: 'PP-OCRv6', textRecognitionBatchSize: 1, ortOptions: { backend: 'webgpu', wasmPaths: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/' } }));
+    return Promise.race([load, new Promise((_, no) => setTimeout(() => no(Error('timeout')), 60000))]);
+  })().catch(e => { console.warn(e); finePr = null; return null; });
+}
+// Đổi các khung chữ của PP-OCRv6 thành dòng
+function fineLines(items) {
+  const bs = items.filter(i => i.text.trim()).map(i => { const xs = i.poly.map(p => p.x ?? p[0]), ys = i.poly.map(p => p.y ?? p[1]); return { text: i.text.trim().replace(/^(\d{1,3})(?=multiple choice)/i, '$1 ').replace(/^([A-F][.)])(?=\S)/, '$1 '), confidence: i.score * 100, bbox: { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) } }; }).sort((a, b) => a.bbox.y0 + a.bbox.y1 - b.bbox.y0 - b.bbox.y1), rows = [];
+  for (const b of bs) { const m = (b.bbox.y0 + b.bbox.y1) / 2, h = b.bbox.y1 - b.bbox.y0, r = rows.at(-1); if (r && Math.abs(r.m - m) < Math.min(h, r.h) * .5) r.words.push(b); else rows.push({ m, h, words: [b] }); }
+  for (const r of rows) r.words.sort((a, b) => a.bbox.x0 - b.bbox.x0); return rows;
 }
 // Tìm bảng có đường kẻ: từ ba đường ngang cùng độ rộng trở lên
 function ruled(c, S_, p) {
@@ -188,7 +214,21 @@ function flow(ls, table) {
   });
   return out.trim();
 }
+// File đã qua nhận dạng chữ hay sai ở đầu dòng: "1/ Q.", "8." thay cho "B.", phương án in lộn thứ tự
+function tidyHeads(lines) {
+  const sl = /^(\d{1,3})\s*[.)]?\s*\/\s*(?!\s*\d)/, many = lines.filter(l => sl.test(l.t)).length > 2, set = (l, t) => (t === l.t ? l : { ...l, t, cells: null });
+  let out = lines.map(l => { let t = l.t.replace(/^[ΑΒСАВ](?=\s*[.)])/, c => ({ 'Α': 'A', 'А': 'A', 'Β': 'B', 'В': 'B', 'С': 'C' })[c]); if (many) t = t.replace(sl, '$1. '); if (/^\d{1,3}\. /.test(t)) t = t.replace(/^(\d{1,3}\. )(?:Q\s*[.:]\s*(?=\p{L})|Solution\s*:?\s*$)/u, '$1').trim(); return set(l, t.replace(/^Q\s*[.:]\s+(?=\p{Lu}\p{Ll}|A )/u, '')); });
+  const L_ = (i, c) => out[i] && new RegExp(`^\\*?\\s*[([]?${c}\\s*[).\\]:]\\s*\\S`).test(out[i].t), stop = i => !out[i] || RE.q.test(out[i].t) || L_(i, 'A'), find = (i, c, n) => { for (let j = i + 1; j <= i + n; j++) { if (stop(j)) return -1; if (L_(j, c)) return j; } return -1; };
+  for (let i = 0; i < out.length; i++) {
+    if (!L_(i, 'A')) continue; let b = find(i, 'B', 9), c = find(i, 'C', 14);
+    if (b < 0) { const e = c > 0 ? c : Math.min(out.length, i + 5); for (let j = i + 1; j < e; j++) { if (stop(j)) break; const m = out[j].t.match(/^(?:8|6|13|ß|b|3)\s*[.),]\s*(?=\S)/); if (m && (c > 0 || L_(j + 1, 'C'))) { out[j] = set(out[j], 'B. ' + out[j].t.slice(m[0].length)); b = j; break; } } }
+    if (b > 0 && c < 0 && !/^D\b/.test(out[b + 1]?.t || '')) for (let j = b + 1; j < Math.min(out.length, b + 5); j++) { if (stop(j) || RE.bare.test(out[j].t)) break; const m = out[j].t.match(/^(?:(?:G|c|€|©|\(|O|0)\s*[.),]\s*|C\s+)(?=\S)/); if (m) { out[j] = set(out[j], 'C. ' + out[j].t.slice(m[0].length)); c = j; break; } }
+    if (b > 0 && c > 0 && c < b) { let z = b + 1; while (z < out.length && z < b + 5 && !stop(z) && !RE.bare.test(out[z].t) && !RE.opt.test(out[z].t)) z++; out = [...out.slice(0, c), ...out.slice(b, z), ...out.slice(c, b), ...out.slice(z)]; }
+  }
+  for (const k of ['ocr', 'tabs']) if (lines[k] !== undefined) out[k] = lines[k]; return out;
+}
 function parseText(lines, level) {
+  lines = tidyHeads(lines);
   const qs = [], keys = []; let q = null, mode = '', part = 1, last = 0, topic = null, vig = null, key = false, kc = null, kp = 1, nums = null, total = 0, inSol = false;
   const add = (o, k, t) => { o[k] = glue(o[k] || '', t); };
   // Kiểu đánh số của file: "Question 1 of 24", "Câu 1", "Q.1074" hoặc chỉ "1."
@@ -201,8 +241,8 @@ function parseText(lines, level) {
   };
   const setAns = (i, how) => { if (q.answer === null) { q.answer = i; q.how = how; } };
   const option = (star, text, l) => { // tách "A. x  B. y  C. z" nằm trên một dòng
-    let i = q.options.length, rest = text; const br = /^\*?\s*[([]/.test(l.t) ? '[([]' : ''; const put = (t, st) => { const tick = TICK.test(t), m = unmark(t).match(/^(.*?)\s*(?:\(\*\)|\[x\]|\*|\((?:correct|đúng|đáp án đúng)\))$/i); if (st || m || tick) setAns(q.options.length, 'tick'); q.options.push((m ? m[1] : unmark(t)).trim()); q.ol.push([l]); };
-    let st = star; for (;;) { i++; const c = String.fromCharCode(65 + i), m = rest.match(new RegExp(`^(.*?)\\s+(\\*?)${br}${c}[).\\]:]\\s*(.*)$`)); if (!m || i > 5) { put(rest, st); break; } put(m[1], st); st = m[2]; rest = m[3]; }
+    let i = q.options.length, rest = text; const br = /^\*?\s*[([]/.test(l.t) ? '[([]' : ''; const put = (t, st) => { const tick = TICK.test(t), m = unmark(t).match(/^(.*?)\s*(?:\(\*\)|\[x\]|\*|\((?:correct|đúng|đáp án đúng)\))$/i), star1 = m && !(/\*$/.test(t) && !/\(\*\)$/.test(t) && /\*.*\*/.test(t) || /[=+(]/.test(m[1]) && /\s\*$/.test(t)); if (st || star1 || tick) setAns(q.options.length, 'tick'); q.options.push((star1 ? m[1] : unmark(t)).trim()); q.ol.push([l]); };
+    let st = star; for (;;) { i++; const c = String.fromCharCode(65 + i), m = rest.match(new RegExp(`^(.*?)\\s+(\\*?)${br}${c}[).\\]:]\\s*(.*)$`)); if (!m || i > 5 || (!m[3] && !/[.;]$/.test(m[1]))) { put(rest, st); break; } put(m[1], st); st = m[2]; rest = m[3]; }
     mode = 'opt';
   };
   const own = (l, t) => ({ ...l, t, cells: null });
@@ -232,7 +272,9 @@ function parseText(lines, level) {
       if (full || +m[1] !== q.n) { start(+m[1], rest, l); continue; }
       if (byOf || !rest) continue; // tiêu đề câu lặp lại khi sang trang
     }
-    if (!named && (m = t.match(RE.bare)) && (q ? full && (+m[1] === last + 1 || +m[1] === 1) : +m[1] === 1 || (vig && +m[1] === vig.a)) && !/^\d/.test(m[2]) && (mode !== 'ex' || hasA(i))) { start(+m[1], m[2], l); continue; }
+    if (!named && (m = t.match(RE.bare)) && (q ? (full && (+m[1] === last + 1 || +m[1] === 1)) || (+m[1] > last && +m[1] < last + 5 && mode === 'opt' && hasA(i)) : +m[1] === 1 || (vig && +m[1] === vig.a)) && !/^\d/.test(m[2]) && (mode !== 'ex' || hasA(i))) { start(+m[1], m[2], l); continue; }
+    if (inSol && !named && (m = t.match(RE.bare)) && +m[1] > last && +m[1] < last + 7 && m[2].length < 3 && /^[A-C]\s*[.)]\s*(?:in)?correct\b/i.test(lines[i + 1]?.t || '')) { start(+m[1], '', l); continue; } // lời giải thiếu vài số hoặc chỉ có phương án đúng
+    if (inSol && q && (m = t.match(/^([A-C])\s*[.)]\s*((?:in)?correct\b.*)$/i)) && m[1].charCodeAt(0) - 65 > q.options.length) { while (q.options.length < m[1].charCodeAt(0) - 65) { q.options.push(''); q.ol.push([l]); } option('', m[2], l); continue; }
     if (mode === 'vig') { vig.text += (vig.text ? '\n' : '') + t; continue; }
     if (!q) continue;
     if ((m = t.match(RE.opt)) && mode !== 'ex' && m[2].toUpperCase().charCodeAt(0) - 65 === q.options.length && (m[2] === m[2].toUpperCase() || /^\*?\s*[([]?[a-f]\s*[).\]]/.test(t))) { option(m[1], m[3], l); continue; }
@@ -245,6 +287,11 @@ function parseText(lines, level) {
   }
   // Danh sách "1. … 2. …" nằm trong lời giải không phải câu hỏi
   for (let i = 1; i < qs.length; i++) if (qs[i].cut && qs[i].options.length < 2 && level !== 'cfa3') { qs[i - 1].el.push(own(qs[i].head, qs[i].head.t), ...qs[i].sl.slice(1)); qs.splice(i--, 1); }
+  // Phương án in bằng dấu chấm đầu dòng thay cho A, B, C
+  if (qs.filter(x => x.options.length > 2).length > qs.length * .5) for (const x of qs) {
+    if (x.options.length || x.sl.length < 4) continue; const at = x.sl.map((l, i) => (BUL.test(l.t) ? i : -1)).filter(i => i > 0); if (at.length !== 3 || !/[:?.]$/.test(x.sl[at[0] - 1].t)) continue;
+    at.forEach((a, k) => { const g = x.sl.slice(a, at[k + 1]); x.options.push(g.map(l => l.t.replace(BUL, '')).join(' ').trim()); x.ol.push(g); }); x.sl = x.sl.slice(0, at[0]);
+  }
   for (const x of qs) { x.stem = flow(x.sl, true); x.ex = flow(x.el, false).replace(RE.mod, ' ').replace(/[ \t]+\n/g, '\n').trim(); }
   return { ...solutions(qs, keys), total };
 }
@@ -265,8 +312,9 @@ const soleHit = (a, min) => { const i = a.indexOf(Math.max(...a)); return a[i] >
 async function pdfMarks(pdf, qs, st) {
   const need = qs.filter(q => q.answer === null && q.options.length > 1 && q.ol[0]?.[0]?.y !== undefined), byPage = new Map();
   for (const q of need) { q.sg = q.options.map(() => ({ g: 0, r: 0, y: 0, b: 0, n: 0 })); q.ol.forEach((ls, j) => { for (const l of ls) { if (!byPage.has(l.p)) byPage.set(l.p, []); byPage.get(l.p).push([q.sg[j], l, l === ls[0]]); } }); }
-  const S_ = 1.5; let done = 0;
-  for (const [p, rows] of byPage) {
+  const S_ = 1.5; let done = 0, clue = false;
+  const E = [...byPage], step = Math.max(1, Math.ceil(E.length / 14)), order = E.map((_, i) => i).sort((a, b) => a % step - b % step || a - b), probe = Math.ceil(E.length / step); // xem trước các trang rải đều cả file
+  for (const [p, rows] of order.map(i => E[i])) {
     st?.(L(`Đang tìm đáp án, trang ${++done}/${byPage.size}…`, `Finding answers, page ${done}/${byPage.size}…`));
     const pg = await pdf.getPage(p), v = pg.getViewport({ scale: S_ }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; const x = c.getContext('2d', { willReadFrequently: true });
     try { await pg.render({ canvasContext: x, viewport: v, intent: 'print' }).promise; } catch (e) { console.warn(e); continue; }
@@ -276,7 +324,7 @@ async function pdfMarks(pdf, qs, st) {
       for (let k = 0; k < d.length; k += 4) { const r = d[k], g = d[k + 1], b = d[k + 2]; if (g > r + 12 && g > b + 8) s.g++; else if (r > g + 70 && r > b + 50) s.r++; else if (r > 200 && g > 180 && b < 170 && r - b > 60) s.y++; }
       l.fs?.forEach(([f, n], k) => { const w = first && !k ? Math.max(0, n - 2) : n; s.n += w; if (w && bold(f)) s.b += w; });
     }
-    pg.cleanup();
+    pg.cleanup(); if (rows.some(([s]) => s.g >= 25 || s.r >= 25 || s.y >= 60 || (s.n && s.b / s.n > .6))) clue = true; if (done >= probe && !clue) break; // không trang nào có dấu thì file chỉ có đề
   }
   const vote = { green: [], bold: [], yellow: [], red: [] };
   for (const q of need) {
@@ -339,7 +387,7 @@ async function readPdf(f, level, st) {
     if (lines.reduce((s, l) => s + l.t.length, 0) < pdf.numPages * 25) throw Error(L('Không nhận ra chữ trong file này. Ảnh scan có thể quá mờ. Hãy scan lại rõ hơn hoặc dùng file Excel mẫu.', 'No text could be recognised. The scan may be too faint. Scan it again or use the Excel template.'));
     const r = parseText(lines, level), keyed = new Set(r.keys.map(k => keyTarget(r.qs, r.keys, k)));
     await pdfMarks(pdf, r.qs.filter(q => !keyed.has(q)), st); lines.ocr ? await scanTables(pdf, r.qs, lines.tabs) : (await pdfFigures(pdf, r.qs), await oddTables(pdf, r.qs));
-    for (const q of r.qs) { q.stem = fixLig(q.stem); q.ex = fixLig(q.ex); q.options = q.options.map(fixLig); } for (const k of r.keys) { k.ex = fixLig(k.ex); if (k.why) k.why = k.why.map(fixLig); }
+    for (const q of r.qs) { if (q.options.length > 2 && !q.flag && !/[.?:!)]$/.test(q.stem) && /\w\?\s+\S/.test(q.options[0])) q.flag = L('Trong PDF, phương án A bị in lẫn chữ của đề bài', 'In the PDF, option A is mixed with the question text'); q.stem = fixLig(q.stem); q.ex = fixLig(q.ex); q.options = q.options.map(fixLig); } for (const k of r.keys) { k.ex = fixLig(k.ex); if (k.why) k.why = k.why.map(fixLig); }
     return { ...r, qs: foldRepeats(r.qs), pdf: true, ocr: lines.ocr, lines };
   } finally { pdf.destroy(); }
 }
@@ -384,6 +432,7 @@ function foldRepeats(qs) {
 }
 async function readGroup(files, ans, level, st) {
   const r = files.length === 2 ? await readTwo(files, level, st) : await readAny(files[0], level, st); mergeKeys(r.qs, r.keys || []); r.only = !r.qs.length && !!r.keys?.length; r.keys = [];
+  if (r.pdf && r.lines?.length) { const i = r.qs.findLastIndex(q => q.answer !== null), k = r.qs.length - 1 - i; if (i > 3 && k > 1 && r.qs.slice(0, i + 1).filter(q => q.answer !== null).length > (i + 1) * .85) r.short = { p: r.lines.at(-1).p, a: r.qs[i + 1].n, b: r.qs.at(-1).n }; } // lời giải dừng giữa chừng
   if (ans?.length) { const l = []; for (const [i, f] of ans.entries()) { const x = await readAny(f, level, st); if (ans.length === 2 && files.length === 2) [...x.qs, ...x.keys].forEach(k => { k.part = i + 1; }); l.push(x); } let n = 0; for (const x of l) { if (!r.qs.length) r.qs = x.qs; n += applyAnswers(r, x); } r.fromAns = n; }
   return r;
 }
