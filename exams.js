@@ -9,6 +9,9 @@ function nameParts(name) { // "CFA Premium Mock 2027 De1 Session1" → đề 1, 
   const m = rest.match(/(?:mock|đề|test|exam|paper|(?:^|[\s_\-])de?)[\s_\-]*(?:số|so|no\.?|#)?[\s_\-]*0*(\d{1,3})(?!\d)/i);
   return { no: m ? +m[1] : null, ses: s ? +s[1] : null };
 }
+// Tên đề không kèm "Session 1", "Session 2": dùng cho thẻ gồm hai phiên
+const baseName = s => s.replace(RX_SES, ' ').replace(/\s+/g, ' ').replace(/[\s,_-]+$/, '').trim() || s;
+const joinName = l => [...new Set(l.map(baseName))].join(' / ');
 function papersOf(exams) {
   const out = new Map();
   const put = (k, no, name) => { if (!out.has(k)) out.set(k, { no, name, slots: [] }); return out.get(k); };
@@ -21,15 +24,15 @@ function papersOf(exams) {
   }
   return [...out.values()].map(g => {
     const have = [0, 1].map(i => g.slots[i]).filter(Boolean);
-    return { ...g, have, title: g.no === null ? g.name.replace(RX_SES, ' ').replace(/[\s,_-]+$/, '').trim() || g.name : g.copy > 1 ? `${L('Đề', 'Paper')} ${g.no} (${g.copy})` : `${L('Đề', 'Paper')} ${g.no}`, full: have.length < 2 ? null : g.whole || have[0].e === have[1].e ? have[0].e.id : `j:${have[0].e.id}+${have[1].e.id}` };
+    return { ...g, have, title: g.half ? joinName(have.map(x => x.e.name)) : have[0].e.name, full: have.length < 2 ? null : g.whole || have[0].e === have[1].e ? have[0].e.id : `j:${have[0].e.id}+${have[1].e.id}` };
   }).sort((a, b) => (a.no ?? 1e3) - (b.no ?? 1e3) || (a.copy || 1) - (b.copy || 1) || a.title.localeCompare(b.title));
 }
-const examTitle = e => { const p = nameParts(e.name); return p.no === null ? e.name : `${e.level === 'cfa1' ? 'CFA ' : CONFIG.levels[e.level].name + ' '}${YEARS.includes(e.set) ? e.set + ' ' : ''}Mock ${p.no}${p.ses && e.sessions.length === 1 ? `, Session ${p.ses}` : ''}`; };
+const examTitle = e => e.name; // học viên thấy đúng tên đề đã đặt
 // Đề ghép từ hai phiên (j:) và một phiên lấy ra từ đề hai phiên (p:)
 function virtualExam(k) {
   const find = id => allExams().find(x => x.id === id);
-  if (k.startsWith('j:')) { const [a, b] = k.slice(2).split('+').map(find); return a && b && { ...a, id: k, name: examTitle(a).replace(/, Session \d$/, ''), sessions: [...a.sessions, ...b.sessions], breakMin: 30, file: null, showSrc: false, free: !!(a.free && b.free) }; }
-  if (k.startsWith('p:')) { const [, id, i] = k.split(':'), e = find(id), s = e?.sessions[+i]; return s && { ...e, id: k, name: `${examTitle(e)}, Session ${+i + 1}`, sessions: [s], breakMin: 0 }; }
+  if (k.startsWith('j:')) { const [a, b] = k.slice(2).split('+').map(find); return a && b && { ...a, id: k, name: joinName([a.name, b.name]), sessions: [...a.sessions, ...b.sessions], breakMin: 30, file: null, showSrc: false, free: !!(a.free && b.free) }; }
+  if (k.startsWith('p:')) { const [, id, i] = k.split(':'), e = find(id), s = e?.sessions[+i]; return s && { ...e, id: k, name: `${e.name} · Session ${+i + 1}`, sessions: [s], breakMin: 0 }; }
   return null;
 }
 // Kết quả gần nhất và cao nhất của một phiên, dù thi riêng hay thi trong cả đề

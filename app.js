@@ -231,7 +231,8 @@ function canMix(q) {
   return q.options.length > 1 && !RE_POS.test(op) && !RE_LET.test(op) && !RE_LET.test(rest) && !(rest !== ex && RE_LET.test(q.stem));
 }
 // Tên đề lưu bằng chữ "Session"; giao diện tiếng Việt hiện "Phiên", phòng thi tiếng Anh giữ nguyên
-const sesName = s => (lang === 'vi' && !examEn ? String(s).replace(/\s*[,(]?\s*\bsession\s*0?([12])\)?(?!\d)/i, ', Phiên $1').replace(/^, /, '') : s);
+// Chỉ dịch chữ Session do web tự thêm (và tên kiểu cũ trong các bài đã làm). Tên đề do quản trị viên đặt giữ nguyên.
+const sesName = s => (lang === 'vi' && !examEn ? String(s).replace(/ · Session ([12])$/, ' · Phiên $1').replace(/^(CFA(?: Level I+)?(?: 20\d\d)? Mock \d+), Session ([12])$/, '$1, Phiên $2') : s);
 const mixOpts = q => (canMix(q) ? { o: shuffle(q.options.map((_, i) => i)) } : {});
 // Câu cùng tình huống, hoặc câu nhắc tới câu trước, luôn đi liền nhau
 function mixQs(list) {
