@@ -153,12 +153,13 @@ async function moveLevel(id, lv) {
   assignTopics(lv, l); for (const x of l) { const t = x.clash || x.topic; if (t !== db.custom[x.k].topic) n++; db.custom[x.k] = { ...db.custom[x.k], level: lv, topic: t }; }
   save(); buildBank(); return n;
 }
+const shownName = (e, name) => sesName(examTitle({ ...e, name }));
 function pubRow(e) {
   const mv = canMove(e), c = e.sessions.reduce((s, x) => s + x.ids.length, 0), web = inWeb(e.id), off = !!ui.off[e.id], id = esc(e.id);
   const state = off ? `<span class="tag bad">${L('Sẽ gỡ khỏi website', 'Will be removed')}</span>` : pubDiff(e) ? `<span class="tag blue">${L('Sẽ cập nhật', 'Will be updated')}</span>` : web ? `<span class="tag ok">${L('Đang trên website', 'On the website')}</span>` : pubOn(e) ? `<span class="tag blue">${L('Sẽ đăng', 'Will be published')}</span>` : `<span class="tag">${L('Chỉ trên máy này', 'This device only')}</span>`;
   const info = `<span><b style="overflow-wrap:anywhere">${esc(sesName(e.name))}</b> ${state}<span class="mut sm" style="display:block">${CONFIG.levels[e.level].name}, ${setName(e.set)}, ${c} ${L('câu', 'questions')}${noSol(e) ? `, <b style="color:var(--warnink)">${noSol(e)} ${L('câu thiếu lời giải', 'without a solution')}</b>` : ''}</span>${wrongLevel(e) ? `<span class="sm b" style="display:block;color:var(--warnink)">${L(`Đề này không có tình huống nên có vẻ là Level I. Học viên Level I chưa thấy đề này. Hãy đổi cấp độ rồi đăng.`, `This paper has no cases, so it looks like Level I. Level I students cannot see it. Change the level, then publish.`)}</span>` : ''}</span>`;
   return `<div class="row wrapx btw" style="padding:14px 18px">${web ? `<div class="grow" style="min-width:220px">${info}</div>` : `<label class="row grow" style="min-width:220px"><input type="checkbox" data-c="pubOn" data-v="${id}" ${pubOn(e) ? 'checked' : ''} style="width:20px;height:20px;flex:none">${info}</label>`}
-    <span class="row wrapx" style="gap:8px">${!mv ? `<span class="mut sm">${e.free ? L('miễn phí', 'free') : L('trả phí', 'paid')}</span>` : `<select class="fld" style="width:auto" data-c="pubLevel" data-v="${id}" aria-label="${L('Cấp độ', 'Level')}">${opt(Object.entries(CONFIG.levels).filter(([k]) => /^cfa/.test(k)).map(([k, l]) => [k, l.name]), e.level)}</select><select class="fld" style="width:auto" data-c="pubSet" data-v="${id}" aria-label="${L('Phần đề', 'Set')}">${setOpts(e.set)}</select><select class="fld" style="width:auto" data-c="pubFree" data-v="${id}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['', L('Học viên đã mua', 'Buyers')], ['1', L('Miễn phí', 'Free')]], e.free ? '1' : '')}</select>`}${web ? `<button class="btn s ${off ? '' : 'dan'}" data-a="pubOff" data-v="${id}">${off ? L('Giữ lại', 'Keep') : L('Gỡ khỏi web', 'Take down')}</button>` : `<button class="btn ic dan" data-a="exDel" data-v="${id}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(e.name)}">${ico('trash-2')}</button>`}</span></div>`;
+    <span class="row wrapx" style="gap:8px">${mv ? `<button class="btn s" data-a="pubName" data-v="${id}">${ico('pencil')}${L('Đổi tên', 'Rename')}</button>` : ''}${!mv ? `<span class="mut sm">${e.free ? L('miễn phí', 'free') : L('trả phí', 'paid')}</span>` : `<select class="fld" style="width:auto" data-c="pubLevel" data-v="${id}" aria-label="${L('Cấp độ', 'Level')}">${opt(Object.entries(CONFIG.levels).filter(([k]) => /^cfa/.test(k)).map(([k, l]) => [k, l.name]), e.level)}</select><select class="fld" style="width:auto" data-c="pubSet" data-v="${id}" aria-label="${L('Phần đề', 'Set')}">${setOpts(e.set)}</select><select class="fld" style="width:auto" data-c="pubFree" data-v="${id}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['', L('Học viên đã mua', 'Buyers')], ['1', L('Miễn phí', 'Free')]], e.free ? '1' : '')}</select>`}${web ? `<button class="btn s ${off ? '' : 'dan'}" data-a="pubOff" data-v="${id}">${off ? L('Giữ lại', 'Keep') : L('Gỡ khỏi web', 'Take down')}</button>` : `<button class="btn ic dan" data-a="exDel" data-v="${id}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(e.name)}">${ico('trash-2')}</button>`}</span></div>`;
 }
 function aPublish() {
   if (!SITE.publicKey) return aBilling();
@@ -171,7 +172,15 @@ function aPublish() {
     <details class="sm mt1"><summary>${L('Cách khác: tự tải file lên GitHub', 'Other way: upload the file yourself')}</summary><div class="row wrapx mt1"><button class="btn s" data-a="pubSave" ${l.length ? '' : 'disabled'}>${ico('download')}${L('Tải papers.json', 'Download papers.json')}</button><a class="btn s" target="_blank" rel="noopener" href="https://github.com/nguyenhgminh0912-afk/passmedu/upload/main">${L('Mở trang tải lên GitHub', 'Open GitHub upload')}</a></div></details></div>${ghSetup()}
   <div class="card list mt2">${l.map(pubRow).join('') || `<p class="mut" style="padding:22px 18px">${L('Chưa có đề nào. Bấm Nhập đề mới để bắt đầu.', 'No papers yet. Import one to begin.')}</p>`}</div>`;
 }
+Object.assign(I, { pubName(e) { const x = pubList().find(y => y.id === e.dataset.v), n = e.value.trim(); if (x) $('#pn-p').textContent = n ? shownName(x, n) : ''; } });
 Object.assign(S, {
+  pubName(d, f) {
+    if (!isAdmin()) return; const v = f.dataset.v, name = d.name.trim().replace(/\s+/g, ' '); if (!name) return err(f, L('Hãy nhập tên đề.', 'Enter a name.'));
+    const now = pubList().find(x => x.id === v); if (!now || now.name === name) return closeModal();
+    if (pubList().some(x => x.id !== v && x.level === now.level && x.name.trim().toLowerCase() === name.toLowerCase())) return err(f, L('Đã có đề khác dùng tên này. Hãy chọn tên khác.', 'Another paper already has this name.'));
+    const e = localExam(v); if (!e) return err(f, L('Chưa mở được đề này trên máy. Hãy tải lại trang rồi thử lại.', 'This paper could not be opened here. Reload and try again.'));
+    e.name = name; if (!save()) return; buildBank(); closeModal(); render(); toast(inWeb(v) ? L('Đã đổi tên. Bấm Cập nhật website để học viên thấy tên mới.', 'Renamed. Press Update the site so students see it.') : L('Đã đổi tên đề.', 'Paper renamed.'));
+  },
   async ghSave(d, f) {
     if (!isAdmin() || !KEYPAIR) return; const tk = d.tk.trim(); if (!tk) return err(f, L('Hãy dán token.', 'Paste the token.')); err(f, L('Đang kiểm tra…', 'Checking…'));
     try { const r = await gh('?ref=main', {}, tk); await r.json(); } catch (e) { return err(f, e.message); }
@@ -181,6 +190,11 @@ Object.assign(S, {
 Object.assign(A, {
   yDrill(v) { const [y, id] = v.split('|'); needLogin(() => { const l = shuffle(yearQs(y).filter(q => q.topic === id)).slice(0, 15); startPractice(l, 'tutor', `${setName(y)}, ${topicOf('cfa1', id).name}`); }); },
   ghOff() { LS.del('pm2_gh'); GHTOKEN = ''; render(); toast(L('Đã ngắt kết nối trên máy này. Muốn hủy hẳn, xóa token trong GitHub.', 'Disconnected on this device. To revoke it fully, delete the token on GitHub.')); },
+  pubName(v) {
+    const e = pubList().find(x => x.id === v); if (!isAdmin() || !e || !canMove(e)) return;
+    modal(`${mhead(L('Đổi tên đề', 'Rename paper'))}<form data-s="pubName" data-v="${esc(v)}" class="stack" novalidate><div><label class="lab" for="pn-n">${L('Tên đề', 'Name')}</label><input id="pn-n" name="name" class="fld" maxlength="150" autocomplete="off" value="${esc(e.name)}" data-i="pubName" data-v="${esc(v)}"></div><p class="mut sm">${L('Học viên sẽ thấy:', 'Students will see:')} <b id="pn-p" style="overflow-wrap:anywhere">${esc(shownName(e, e.name))}</b></p><p class="mut sm">${L('Tên có số đề (ví dụ "Mock 3") được web tự viết gọn theo năm và số đề để ghép phiên 1 với phiên 2.', 'Names with a paper number (such as "Mock 3") are shortened by year and number so that sessions 1 and 2 can be paired.')}</p><p class="err" role="alert"></p><button class="btn pri full">${L('Lưu tên', 'Save name')}</button></form>`);
+    const i = $('#pn-n'); i.focus(); i.select();
+  },
   pubOff(v) { ui.off[v] = !ui.off[v]; render(); },
   async pubGo() {
     if (!isAdmin() || !KEYPAIR || !GHTOKEN || PUBBUSY) return;
