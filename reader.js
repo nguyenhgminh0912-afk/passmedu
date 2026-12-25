@@ -411,13 +411,19 @@ function applyAnswers(r, a) { // trả về số câu nhận được đáp án 
   if (!used.size) { // file đáp án chỉ có số câu: ghép theo số, rồi đối chiếu lời giải với nội dung câu
     mergeKeys(r.qs, keys); const Q = r.qs.map(q => bagOf(q.stem + ' ' + q.options.join(' '))), df = new Map(); for (const s of Q) for (const x of s) df.set(x, (df.get(x) || 0) + 1);
     const fit = (s, w) => { let a = 0, b = 0; for (const x of s) { const v = 1 / df.get(x); b += v; if (w.has(x)) a += v; } return b ? a / b : 0; };
-    for (const k of keys) {
-      const q = keyTarget(r.qs, keys, k); if (!q) continue; n++; const tx = [k.ex, ...(k.why || [])].filter(Boolean).join(' '), note = [];
-      if (tx.length > 120) { const w = new Set(plain(tx).replace(/[^\p{L}\d]+/gu, ' ').split(' ')), s = Q.map(y => fit(y, w)), own = s[r.qs.indexOf(q)], m = Math.max(...s); if (m - own > .22) note.push(L(`Lời giải có vẻ thuộc câu ${r.qs[s.indexOf(m)].n}, hãy đối chiếu`, `The solution looks like question ${r.qs[s.indexOf(m)].n}, please compare`)); }
-      if (q.nq) note.push(L('Số câu đọc từ ảnh scan chưa chắc, hãy đối chiếu đáp án', 'The question number was hard to read in the scan, please check the answer')); if (note.length) q.flag = [q.flag, ...note].filter(Boolean).join('. ');
+    // Hai câu cùng chủ đề dùng chung nhiều từ, nên một câu lẻ giống câu khác chưa phải là lệch.
+    // Chỉ báo khi nhiều câu gần nhau lệch cùng một khoảng, hoặc lời giải không liên quan gì tới câu của nó.
+    const M = keys.map(k => {
+      const q = keyTarget(r.qs, keys, k); if (!q) return null; n++; const tx = [k.ex, ...(k.why || [])].filter(Boolean).join(' '), at = r.qs.indexOf(q); if (tx.length <= 120) return { q, at };
+      const w = new Set(plain(tx).replace(/[^\p{L}\d]+/gu, ' ').split(' ')), s = Q.map(y => fit(y, w)), own = s[at], m = Math.max(...s), to = s.indexOf(m); return { q, at, s, to, off: m - own > .22, lost: own < .05 && m - own > .5 };
+    }).filter(Boolean);
+    for (const x of M) {
+      const note = [], c = {}; if (x.s) for (const y of M) if (y.off && Math.abs(y.at - x.at) < 6) c[y.to - y.at] = (c[y.to - y.at] || 0) + 1;
+      const run = Object.keys(c).map(Number).find(d => c[d] > 2 && (x.s?.[x.at + d] ?? 0) > x.s[x.at]); if (run) x.to = x.at + run;
+      if (run || x.lost) note.push(L(`Lời giải có vẻ thuộc câu ${r.qs[x.to].n}, hãy đối chiếu`, `The solution looks like question ${r.qs[x.to].n}, please compare`));
+      if (x.q.nq) note.push(L('Số câu đọc từ ảnh scan chưa chắc, hãy đối chiếu đáp án', 'The question number was hard to read in the scan, please check the answer')); if (note.length) x.q.flag = [x.q.flag, ...note].filter(Boolean).join('. ');
     }
-  }
-  return n;
+  }  return n;
 }
 // File gộp in câu hỏi trước, rồi in lại chính các câu đó kèm đáp án: gộp về một câu
 function foldRepeats(qs) {
