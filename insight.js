@@ -38,8 +38,8 @@ const CUE = Object.fromEntries(Object.entries({
 }).map(([t, r]) => [t, RegExp(`(?<![\\w-])(?:${r})(?![\\w-])`, 'gi')]));
 const hasKw = (w, k) => w.includes(` ${k} `) || w.includes(` ${k}s `) || w.includes(` ${k}es `);
 const strong = k => (/[ -]/.test(k) ? 2.2 : 1.2);
-// Trả về môn, mảng kiến thức và mức chắc chắn. Khi có only, chỉ xét các mảng của môn đó.
-function classify(level, text, only) {
+// Điểm từ khóa của từng môn (tot) và từng mảng kiến thức (mod). Khi có only, chỉ xét các mảng của môn đó.
+function topicTotals(level, text, only) {
   const w = words(text), tot = {}, mod = {};
   if (level !== 'cfa3') { // Level I và II dùng chung 10 môn
     if (level === 'cfa1') for (const m of MODS) { if (only && m.t !== only) continue; const s = m.kw.reduce((a, k) => a + (hasKw(w, k) ? strong(k) : 0), 0); if (s) { mod[m.id] = s; tot[m.t] = (tot[m.t] || 0) + s; } }
@@ -47,6 +47,11 @@ function classify(level, text, only) {
     for (const [t, k] of Object.entries(KWVI)) for (const x of k.split('|')) if (hasKw(w, x)) tot[t] = (tot[t] || 0) + strong(x);
   }
   for (const [t, k] of Object.entries(KW[level] || {})) { const n = k.split(' ').filter(x => hasKw(w, x)).length; if (n) tot[t] = (tot[t] || 0) + n * (level === 'cfa1' ? .5 : 1); }
+  return { tot, mod };
+}
+// Trả về môn, mảng kiến thức và mức chắc chắn
+function classify(level, text, only) {
+  const { tot, mod } = topicTotals(level, text, only);
   const r = Object.entries(tot).sort((a, b) => b[1] - a[1]), best = r[0];
   if (!best || best[1] < 1) return { t: 'other', m: null, sure: false };
   const m = MODS.filter(x => x.t === best[0] && mod[x.id]).sort((a, b) => mod[b.id] - mod[a.id])[0];

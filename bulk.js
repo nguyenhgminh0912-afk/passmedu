@@ -15,7 +15,8 @@ function bulkGroups(files) {
   return out;
 }
 const bulkBad = x => (x.im ? x.im.qs.filter(issue).length : 0);
-const bulkOk = x => x.st === 'ok' && x.im.qs.length > 0 && !bulkBad(x) && x.im.name.trim();
+const bulkAsk = x => (x.im ? topicTodo(x.im) : 0); // số câu cần xác nhận môn
+const bulkOk = x => x.st === 'ok' && x.im.qs.length > 0 && !bulkBad(x) && !bulkAsk(x) && x.im.name.trim();
 const bulkDup = x => allExams().some(e => plain(e.name).trim() === plain(x.im.name).trim());
 const bulkSel = () => BQ.filter(x => x.on && bulkOk(x));
 async function bulkRead(groups, level) {
@@ -36,11 +37,11 @@ async function bulkRead(groups, level) {
 function bulkRow(x, i) {
   const del = `<button type="button" class="btn ic" data-a="bqDel" data-v="${x.id}" aria-label="${L('Bỏ khỏi danh sách', 'Remove from the list')} ${esc(x.name)}">${ico('x')}</button>`;
   if (x.st !== 'ok') return `<div class="bq"><span></span><div class="grow"><b style="overflow-wrap:anywhere">${esc(x.name)}</b><p class="sm ${x.st === 'bad' ? 'err' : 'mut'}">${x.st === 'bad' ? esc(x.err) : x.st === 'read' ? L('Đang đọc…', 'Reading…') : L('Đang chờ', 'Waiting')}</p></div>${del}</div>`;
-  const m = x.im, bad = bulkBad(x), no = m.qs.filter(q => !exOf(q)).length, dup = bulkDup(x), nx = BQ[i + 1], join = !m.two && nx?.st === 'ok' && !nx.im.two && nx.level === x.level;
+  const m = x.im, bad = bulkBad(x), tq = bulkAsk(x), no = m.qs.filter(q => !exOf(q)).length, dup = bulkDup(x), nx = BQ[i + 1], join = !m.two && nx?.st === 'ok' && !nx.im.two && nx.level === x.level;
   return `<div class="bq"><input type="checkbox" data-c="bqOn" data-v="${x.id}" ${x.on && bulkOk(x) ? 'checked' : ''} ${bulkOk(x) ? '' : 'disabled'} aria-label="${L('Chọn đề', 'Select')} ${esc(m.name)}">
     <div class="grow"><input class="fld" value="${esc(m.name)}" data-i="bqName" data-v="${x.id}" aria-label="${L('Tên đề', 'Name')}"><p class="sm mut mt1">${m.qs.length} ${L('câu', 'questions')}, ${m.two ? L('hai phiên', 'two sessions') : L('một phiên', 'one session')}, ${m.min} ${L('phút mỗi phiên', 'minutes each')}</p>
-      <p class="row wrapx mt1" style="gap:6px">${bad || !m.qs.length ? `<span class="tag bad">${L(`${bad} câu cần sửa`, `${bad} to fix`)}</span>` : `<span class="tag ok">${L('Sẵn sàng', 'Ready')}</span>`}${no ? `<span class="tag warn">${L(`${no} câu thiếu lời giải`, `${no} without a solution`)}</span>` : ''}${dup ? `<span class="tag warn">${L('Trùng tên với đề đã có', 'Same name as an existing paper')}</span>` : ''}</p></div>
-    <div class="row wrapx bqs"><select class="fld" data-c="bqSet" data-v="${x.id}" aria-label="${L('Phần đề', 'Set')}">${setOpts(m.set)}</select><select class="fld" data-c="bqAud" data-v="${x.id}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['pro', L('Học viên đã mua', 'Buyers')], ['free', L('Miễn phí', 'Free')]], x.aud)}</select><button type="button" class="btn s ${bad ? 'pri' : ''}" data-a="bqEdit" data-v="${x.id}">${bad ? L('Sửa câu lỗi', 'Fix') : L('Xem lại', 'Check')}</button>${join ? `<button type="button" class="btn s" data-a="bqJoin" data-v="${x.id}">${L('Ghép với đề dưới', 'Join with next')}</button>` : ''}${del}</div></div>`;
+      <p class="row wrapx mt1" style="gap:6px">${bad || !m.qs.length ? `<span class="tag bad">${L(`${bad} câu cần sửa`, `${bad} to fix`)}</span>` : tq ? '' : `<span class="tag ok">${L('Sẵn sàng', 'Ready')}</span>`}${tq ? `<span class="tag warn">${L(`${tq} câu cần xác nhận môn`, `${tq} Topics to confirm`)}</span>` : ''}${no ? `<span class="tag warn">${L(`${no} câu thiếu lời giải`, `${no} without a solution`)}</span>` : ''}${dup ? `<span class="tag warn">${L('Trùng tên với đề đã có', 'Same name as an existing paper')}</span>` : ''}</p></div>
+    <div class="row wrapx bqs"><select class="fld" data-c="bqSet" data-v="${x.id}" aria-label="${L('Phần đề', 'Set')}">${setOpts(m.set)}</select><select class="fld" data-c="bqAud" data-v="${x.id}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['pro', L('Học viên đã mua', 'Buyers')], ['free', L('Miễn phí', 'Free')]], x.aud)}</select><button type="button" class="btn s ${bad || tq ? 'pri' : ''}" data-a="bqEdit" data-v="${x.id}">${bad ? L('Sửa câu lỗi', 'Fix') : tq ? L('Xác nhận môn', 'Confirm Topics') : L('Xem lại', 'Check')}</button>${join ? `<button type="button" class="btn s" data-a="bqJoin" data-v="${x.id}">${L('Ghép với đề dưới', 'Join with next')}</button>` : ''}${del}</div></div>`;
 }
 function bulkPage() {
   const busy = BQ.some(x => x.st === 'wait' || x.st === 'read'), n = bulkSel().length, fix = BQ.filter(x => x.st === 'ok' && !bulkOk(x)).length, dead = BQ.filter(x => x.st === 'bad').length, done = BQ.filter(x => x.st === 'ok' || x.st === 'bad').length;
@@ -54,7 +55,7 @@ const bqOf = v => BQ.find(x => x.id === v);
 Object.assign(A, {
   bqDel(v) { BQ = BQ.filter(x => x.id !== v); render(); },
   bqClear() { ask(L('Bỏ danh sách này?', 'Clear this list?'), L('Các đề chưa lưu trong danh sách sẽ bị bỏ. File gốc trên máy bạn vẫn còn.', 'Unsaved papers in the list are dropped. Your original files are kept.'), L('Bỏ danh sách', 'Clear'), () => { BQ = []; IM = null; render(); }, true); },
-  bqEdit(v) { const x = bqOf(v); if (!x?.im) return; IM = x.im; IM.only = bulkBad(x) > 0; IM.tp = ''; IM.shown = 40; render(); scrollTo(0, 0); },
+  bqEdit(v) { const x = bqOf(v); if (!x?.im) return; IM = x.im; IM.only = bulkBad(x) > 0; IM.tp = !IM.only && bulkAsk(x) ? 'low' : ''; IM.shown = 40; render(); scrollTo(0, 0); },
   bqJoin(v) {
     const i = BQ.findIndex(x => x.id === v), a = BQ[i], b = BQ[i + 1]; if (!a?.im || !b?.im) return;
     const part = (m, p) => m.qs.map(q => ({ ...q, part: p, page: undefined, v: q.v && { ...q.v, id: `j${p}${q.v.id}` } })), m = a.im;
