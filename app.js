@@ -58,6 +58,7 @@ async function initDB() {
       db.users.push({ id, name, email, salt: id, hash: await hash(pw, id), role, plan, planUntil: plan === 'free' ? null : addMonths(Date.now(), 12) });
     save();
   }
+  await Store.load();
   for (const k of ['exams', 'docs', 'cards']) db[k] ||= [];
   for (const k of ['pageNotes', 'known', 'lastPage', 'plans', 'goal', 'mnotes']) db[k] ||= {};
   me = db.users.find(u => u.id === LS.get(KEY.user)) || null;
@@ -71,7 +72,9 @@ function demoUser() { // học viên mẫu kèm vài bài làm mẫu để trang
   [[9, 5], [5, 4], [1, 3]].forEach(([ago, bad], n) => { const items = q.filter((_, i) => i % 3 === n).slice(0, 20).map((x, i) => { const ok = (i * 7 + n) % 10 >= bad; return { id: x.id, topic: x.topic, c: ok ? x.answer : (x.answer + 1) % x.options.length, ok, sec: 55 + (i * 13 + n * 9) % 70 }; }); if (items.length) db.attempts.push({ id: 'demo' + n, userId: me.id, level: 'cfa1', mode: 'practice', seconds: items.reduce((s, x) => s + x.sec, 0), correct: items.filter(x => x.ok).length, total: items.length, title: L('Bài mẫu ', 'Sample ') + (n + 1), items, score: pct(items.filter(x => x.ok).length, items.length), startedAt: now - ago * 864e5 - 18e5, finishedAt: now - ago * 864e5 }); });
   LS.set(KEY.user, me.id); save();
 }
-const save = () => LS.set(KEY.db, db);
+function save() { // đề và câu hỏi nằm trong Store, phần còn lại trong localStorage
+  if (!Store.ready) return LS.set(KEY.db, db); const { custom, exams, ...rest } = db, ok = LS.set(KEY.db, { ...rest, custom: {}, exams: [] }); Store.sync(); return ok;
+}
 function buildBank() {
   const base = [...DATA.questions, ...window.GENERATED_QUESTIONS, ...PUB.questions, ...SAMPLE.questions].filter(q => !db.custom[q.id]);
   const gone = new Set(db.deleted);

@@ -6,7 +6,7 @@
 /* ---------- Gom phiên thành đề ---------- */
 function nameParts(name) { // "CFA Premium Mock 2027 De1 Session1" → đề 1, phiên 1
   const n = name.normalize('NFC'), s = n.match(RX_SES), rest = (s ? n.replace(s[0], ' ') : n).replace(/20\d\d/g, ' ');
-  const m = rest.match(/(?:mock|đề|test|exam|paper|(?:^|[\s_\-])de?)[\s_\-]*(?:số|so|no\.?|#)?[\s_\-]*0*(\d{1,2})(?!\d)/i);
+  const m = rest.match(/(?:mock|đề|test|exam|paper|(?:^|[\s_\-])de?)[\s_\-]*(?:số|so|no\.?|#)?[\s_\-]*0*(\d{1,3})(?!\d)/i);
   return { no: m ? +m[1] : null, ses: s ? +s[1] : null };
 }
 function papersOf(exams) {

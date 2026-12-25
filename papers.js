@@ -40,19 +40,25 @@ async function openQs(t, key) {
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await aesKey(key, 'decrypt'), unb64(c))));
 }
 
-/* ---------- Đọc đề đã đăng ---------- */
+/* ---------- Đọc đề đã đăng ----------
+   papers.json chỉ là danh sách đề. Nội dung mỗi đề nằm ở file riêng (e.f), chỉ tải khi máy này có khóa mở.
+   Danh sách kiểu cũ, có sẵn nội dung (e.enc hoặc e.q), vẫn đọc được. */
 async function loadPapers() {
-  try { const r = await fetch('papers.json', { cache: 'no-cache' }); if (r.ok) PUB.exams = ((await r.json()).exams || []).map(e => ({ ...e, pub: true, shared: true })); } catch (e) { console.warn('papers.json', e); }
+  try { const r = await fetch('papers.json?t=' + Math.floor(Date.now() / 3e4), { cache: 'no-cache' }); if (!r.ok) throw Error('HTTP ' + r.status); const l = (await r.json()).exams; if (!Array.isArray(l)) throw Error('format'); PUB.exams = l.map(e => ({ ...e, pub: true, shared: true })); PUB.err = false; }
+  catch (e) { console.warn('papers.json', e); PUB.err = true; } // giữ danh sách đang có
   await openPapers();
 }
-async function openPapers() { // mở những đề mà máy này đang có khóa
-  const keys = Object.assign({}, ...db.users.flatMap(u => subsOf(u).map(s => s.k || {})), SETKEYS), out = [];
-  for (const e of PUB.exams) {
-    let q = e.q; const k = keys[`${e.level}:${setId(e)}`];
-    if (!q && e.enc && k) try { q = await openQs(e.enc, k); } catch (x) { console.warn('paper', e.id, x.name); }
-    if (q) out.push(...q.map(x => ({ ...x, exam: e.id, level: e.level, set: e.set || '', is_free: !!e.free })));
-  }
-  PUB.questions = out; buildBank();
+const bodyMemo = new Map();
+async function paperBody(e) { // { enc } hoặc { q }
+  if (e.enc || e.q || !e.f) return e; if (bodyMemo.has(e.f)) return bodyMemo.get(e.f);
+  for (let i = 0; ; i++) try { const r = await fetch(e.f, i ? { cache: 'reload' } : {}); if (!r.ok) throw Error('HTTP ' + r.status); const b = await r.json(); bodyMemo.set(e.f, b); return b; } catch (x) { if (i >= 2) throw x; await new Promise(r => setTimeout(r, 600 * (i + 1))); }
+}
+const openMemo = new Map();
+async function openPapers() { // mở những đề mà máy này đang có khóa, mỗi lượt 6 đề
+  const keys = Object.assign({}, ...db.users.flatMap(u => subsOf(u).map(s => s.k || {})), SETKEYS), list = PUB.exams.slice(), got = new Map(); let i = 0;
+  const work = async () => { while (i < list.length) { const e = list[i++], k = keys[`${e.level}:${setId(e)}`]; if (!e.free && !e.q && !k) continue; try { const b = await paperBody(e), m = e.f && e.f + '|' + (k || ''); let q = b.q || (m && openMemo.get(m)); if (!q && b.enc && k) { q = await openQs(b.enc, k); if (m) openMemo.set(m, q); } if (q) got.set(e.id, q.map(x => ({ ...x, exam: e.id, level: e.level, set: e.set || '', is_free: !!e.free }))); } catch (x) { console.warn('paper', e.id, x.name, x.message); } } };
+  await Promise.all(Array.from({ length: 6 }, work));
+  PUB.questions = list.flatMap(e => got.get(e.id) || []); buildBank();
 }
 const paperReady = m => !m.e || m.e.sessions.every(s => s.ids.every(id => byId.has(id)));
 
@@ -61,53 +67,109 @@ const yearQs = y => allExams().filter(e => e.level === 'cfa1' && e.set === y).fl
 /* ---------- Quản trị: đăng đề ---------- */
 const setOpts = v => opt([...YEARS.map(y => [y, setName(y)]), ['', setName('')]], v || '');
 const setField = () => `<div><label class="lab" for="is-set">${L('Đề thuộc phần', 'Set')}</label><select id="is-set" name="set" class="fld" data-i="imSet">${setOpts(IM.set)}</select></div>`;
-ui.pub = {};
+ui.pub = {}; ui.off = {}; // pub: đề mới có đăng hay không; off: đề đang trên website được đánh dấu gỡ
 const pubOn = e => ui.pub[e.id] ?? (e.pub || PUB.exams.some(x => x.id === e.id) || e.shared);
 const pubList = () => [...db.exams.filter(e => e.owner === ownerId()), ...PUB.exams.filter(e => !db.exams.some(x => x.id === e.id))];
 const noSol = e => e.pub ? 0 : e.sessions.flatMap(s => s.ids).filter(id => { const q = db.custom[id]; return q && !LO(q.explanation) && !q.options.some(o => LO(o.why)); }).length;
 const ghErr = s => ({ 401: L('GitHub không nhận token này: token sai hoặc đã hết hạn. Hãy nối lại.', 'GitHub rejected the token: it is wrong or expired. Connect again.'), 403: L('Token chưa có quyền ghi. Khi tạo token, mục Contents phải là Read and write.', 'The token cannot write. Set Contents to Read and write.'), 404: L('Token chưa được phép vào kho passmedu. Khi tạo token, hãy chọn đúng kho này.', 'The token has no access to the passmedu repository.'), 409: L('Website vừa được cập nhật ở nơi khác. Hãy bấm đăng lại.', 'The site was just updated elsewhere. Publish again.') }[s] || L(`GitHub báo lỗi ${s}. Hãy thử lại sau ít phút.`, `GitHub returned error ${s}. Try again in a few minutes.`));
 async function gh(path, o = {}, token = GHTOKEN) {
-  let r; try { r = await fetch(REPO + path, { cache: 'no-store', ...o, headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...o.headers } }); } catch (e) { throw Error(L('Không kết nối được GitHub. Kiểm tra mạng rồi thử lại.', 'Could not reach GitHub. Check your connection.')); }
+  let r; try { r = await fetch((path[0] === '/' ? REPO.replace('/contents/', '') : REPO) + path, { cache: 'no-store', ...o, headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...o.headers } }); } catch (e) { throw Error(L('Không kết nối được GitHub. Kiểm tra mạng rồi thử lại.', 'Could not reach GitHub. Check your connection.')); }
   if (!r.ok) { const e = Error(ghErr(r.status)); e.status = r.status; throw e; } return r;
 }
 const ghState = t => { const e = $('#ghs'); if (e) e.textContent = t; };
-async function sendPapers(P, sha) {
-  const text = JSON.stringify(P), u8 = new TextEncoder().encode(text); let bin = ''; for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode(...u8.subarray(i, i + 8192));
-  ghState(L('Đang gửi đề lên…', 'Uploading…'));
-  await gh('papers.json', { method: 'PUT', body: JSON.stringify({ message: `Update papers.json (${P.exams.length})`, content: btoa(bin), branch: 'main', ...(sha ? { sha } : {}) }) });
-  ghState(L('Đã gửi. Website đang cập nhật, thường mất khoảng một phút…', 'Sent. The site is updating, usually within a minute…'));
-  for (let i = 0; i < 30; i++) {
-    await new Promise(r => setTimeout(r, PUBWAIT));
-    try { const r = await fetch('papers.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok && await r.text() === text) { await loadPapers(); ui.pub = {}; if (parts()[1] === 'publish') render(); toast(L(`Đã đăng. Website đang có ${P.exams.length} đề.`, `Published. The site now has ${P.exams.length} papers.`)); return true; } } catch (e) { /* thử lại ở vòng sau */ }
+/* ---------- Gửi lên GitHub ----------
+   Luôn lấy danh sách mới nhất trên GitHub làm gốc rồi thêm hoặc cập nhật vào đó. Đề chỉ bị gỡ khi được đánh dấu gỡ (ui.off).
+   Mọi file của một lần đăng nằm trong một commit. */
+const inWeb = id => PUB.exams.some(x => x.id === id);
+const willPub = e => !e.pub && !inWeb(e.id) && pubOn(e);
+const sha8 = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+const fileOf = (id, h) => `de/${id.replace(/[^\w-]/g, '')}-${h}.json`;
+// Đề trên máy này cần có trên website: { x: dòng trong danh sách, body: hàm tạo nội dung file }
+async function localPapers() {
+  const out = new Map(), skip = [];
+  for (const e of db.exams.filter(e => e.owner === ownerId() && !ui.off[e.id] && (inWeb(e.id) || pubOn(e)))) {
+    const ids = e.sessions.flatMap(s => s.ids), raw = ids.map(id => db.custom[id]); if (!ids.length || raw.some(q => !q)) { skip.push(e.name); continue; } // thiếu câu thì không đăng, giữ bản trên web
+    const qs = raw.map(({ owner, shared, file, page, exam, is_free, required_plan, level, set, ...q }) => q), h = await sha8(JSON.stringify([qs, e.level, setId(e), !!e.free]));
+    out.set(e.id, { x: { id: e.id, name: e.name, level: e.level, set: e.set || '', free: !!e.free, sessions: e.sessions, breakMin: e.breakMin || 0, ts: e.ts, h, f: fileOf(e.id, h) }, body: async () => JSON.stringify(e.free ? { q: qs } : { enc: await sealQs(qs, SETKEYS[`${e.level}:${setId(e)}`]) }) });
   }
-  ghState(L('Đã gửi lên GitHub nhưng website chưa cập nhật xong. Tải lại trang sau vài phút để kiểm tra.', 'Sent to GitHub, but the site has not refreshed yet. Reload in a few minutes.')); return false;
+  return { out, skip };
+}
+// Ghép vào danh sách đang có; trả về danh sách mới và các file cần gửi
+async function mergePapers(now, mine, off) {
+  const exams = [], files = new Map(), left = new Map(mine);
+  for (const x of now) {
+    if (off[x.id]) continue; const m = left.get(x.id); left.delete(x.id);
+    if (m) { if (x.f !== m.x.f) files.set(m.x.f, m.body); exams.push(m.x); }
+    else if (x.enc || x.q) { const { enc, q, ...r } = x, t = JSON.stringify(enc ? { enc } : { q }), f = fileOf(x.id, await sha8(t)); files.set(f, async () => t); exams.push({ ...r, f }); } // tách nội dung kiểu cũ ra file riêng
+    else exams.push(x);
+  }
+  for (const m of left.values()) { files.set(m.x.f, m.body); exams.push(m.x); }
+  return { exams, files };
+}
+const ghJson = async (p, o) => (await gh(p, o)).json(), ghPost = (p, b, method = 'POST') => ghJson(p, { method, body: JSON.stringify(b) });
+async function pushPapers(mine, off) {
+  const blobs = new Map();
+  for (let tryNo = 0; ; tryNo++) {
+    ghState(L('Đang đọc danh sách đề trên website…', 'Reading the list on the site…'));
+    const head = (await ghJson('/git/ref/heads/main')).object.sha, base = (await ghJson('/git/commits/' + head)).tree.sha, has = (await ghJson('/git/trees/' + base)).tree.some(x => x.path === 'papers.json');
+    const now = has ? (await ghJson('papers.json?ref=' + head, { headers: { Accept: 'application/vnd.github.raw+json' } })).exams : []; if (!Array.isArray(now)) throw Error(L('Không đọc được danh sách đề trên website, nên chưa đăng gì.', 'Could not read the list on the site, so nothing was published.'));
+    const { exams, files } = await mergePapers(now, mine, off), text = JSON.stringify({ v: 2, exams });
+    if (!files.size && JSON.stringify(now) === JSON.stringify(exams)) return { text, n: exams.length, same: true };
+    let i = 0; for (const [f, body] of files) { i++; if (blobs.has(f)) continue; ghState(L(`Đang gửi đề ${i}/${files.size}…`, `Uploading ${i} of ${files.size}…`)); blobs.set(f, (await ghPost('/git/blobs', { content: await body(), encoding: 'utf-8' })).sha); }
+    const list = (await ghPost('/git/blobs', { content: text, encoding: 'utf-8' })).sha;
+    const tree = (await ghPost('/git/trees', { base_tree: base, tree: [...[...files.keys()].map(f => [f, blobs.get(f)]), ['papers.json', list]].map(([path, sha]) => ({ path, mode: '100644', type: 'blob', sha })) })).sha;
+    const c = (await ghPost('/git/commits', { message: `Update papers.json (${exams.length})`, tree, parents: [head] })).sha;
+    try { await ghPost('/git/refs/heads/main', { sha: c, force: false }, 'PATCH'); return { text, n: exams.length }; } catch (e) { if (![409, 422].includes(e.status) || tryNo >= 3) throw e; } // có lần đăng khác vừa chen vào: đọc lại rồi ghép tiếp
+  }
+}
+async function waitSite({ text, n }) {
+  ghState(L('Đã gửi. Website đang cập nhật, thường mất khoảng một phút…', 'Sent. The site is updating, usually within a minute…'));
+  for (let i = 0; i < 75; i++) {
+    await new Promise(r => setTimeout(r, PUBWAIT));
+    try { const r = await fetch('papers.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok && await r.text() === text) { await loadPapers(); Store.ch?.postMessage('papers'); ui.pub = {}; ui.off = {}; if (parts()[1] === 'publish') render(); ghState(''); toast(L(`Đã đăng. Website đang có ${n} đề.`, `Published. The site now has ${n} papers.`)); return true; } } catch (e) { /* thử lại ở vòng sau */ }
+  }
+  ghState(L(`Đã gửi ${n} đề lên GitHub, website cập nhật chậm hơn thường lệ. Không cần đăng lại, hãy tải lại trang sau vài phút.`, `${n} papers were sent, but the site is slow to refresh. No need to publish again; reload in a few minutes.`)); return false;
 }
 let PUBWAIT = 4000, PUBBUSY = false;
 const ghSetup = () => `<details class="card mt2" ${GHTOKEN ? '' : 'open'}><summary class="b">${GHTOKEN ? L('Đã nối với GitHub. Đổi hoặc ngắt kết nối', 'Connected to GitHub. Change or disconnect') : L('Nối với GitHub một lần để đăng đề bằng một nút', 'Connect GitHub once to publish with one button')}</summary>
   <ol class="mt2" style="list-style:decimal;padding-left:22px;display:grid;gap:6px"><li><a class="link" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=PassM+Edu+dang+de&description=Dang+papers.json&contents=write">${L('Mở trang tạo token của GitHub', 'Open the GitHub token page')}</a> ${L('và đăng nhập tài khoản chứa website.', 'and sign in to the account that holds the site.')}</li><li>${L('Mục <b>Repository access</b>: chọn <b>Only select repositories</b>, rồi chọn <b>passmedu</b>.', 'Under <b>Repository access</b>, choose <b>Only select repositories</b>, then <b>passmedu</b>.')}</li><li>${L('Mục <b>Permissions</b>: <b>Contents</b> là <b>Read and write</b>. Không cần quyền nào khác.', 'Under <b>Permissions</b>, set <b>Contents</b> to <b>Read and write</b>. Nothing else is needed.')}</li><li>${L('Bấm <b>Generate token</b>, sao chép và dán vào ô dưới.', 'Press <b>Generate token</b>, copy it and paste it below.')}</li></ol>
   <form data-s="ghSave" class="row wrapx mt2" novalidate><input type="password" name="tk" class="fld" style="flex:1 1 260px;width:auto" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="Token GitHub"><button class="btn">${L('Kiểm tra và lưu', 'Check and save')}</button>${GHTOKEN ? `<button type="button" class="btn dan" data-a="ghOff">${L('Ngắt kết nối', 'Disconnect')}</button>` : ''}<p class="err" role="alert" style="flex-basis:100%"></p></form>
   <p class="mut sm mt1">${L('Token chỉ lưu trên máy này và được mã hóa bằng file khóa của bạn. Không gửi token cho ai. Khi token hết hạn, bạn tạo cái mới và dán lại.', 'The token stays on this device, encrypted with your key file. Never share it. When it expires, create a new one and paste it here.')}</p></details>`;
+// Đề Level II, III luôn có tình huống. Đề không có tình huống nào mà nằm ở Level II, III thì gần như chắc chắn chọn nhầm cấp độ.
+const examQs = e => e.sessions.flatMap(s => s.ids).map(id => byId.get(id));
+const wrongLevel = e => { if (e.level === 'cfa1') return false; const q = examQs(e); return q.length > 0 && q.every(x => x && !x.vignette && !isEssay(x)); };
+const canMove = e => !e.pub || examQs(e).every(Boolean);
+const pubDiff = e => { const w = !e.pub && PUB.exams.find(x => x.id === e.id); return !!w && ['name', 'level', 'set', 'free'].some(k => (w[k] || '') !== (e[k] || '')); };
+// Đề chỉ có trên website: chép về máy này để sửa, giữ nguyên mã đề và mã câu
+function localExam(id) {
+  const x = db.exams.find(y => y.id === id); if (x) return x; const w = PUB.exams.find(y => y.id === id); if (!w || !canMove(w)) return null;
+  const { pub, shared, enc, q, f, h, ...r } = w, ids = new Set(w.sessions.flatMap(s => s.ids)); for (const y of examQs(w)) db.custom[y.id] = { ...y, owner: me.id, shared: true };
+  db.deleted = db.deleted.filter(d => !ids.has(d)); const e = { ...r, sessions: structuredClone(w.sessions), owner: me.id, shared: true, src: `Website, ${me.name}`, file: null, showSrc: false }; db.exams.push(e); return e;
+}
+async function moveLevel(id, lv) {
+  if (lv === 'cfa1') await loadTopicModel(); const e = localExam(id); if (!e || e.level === lv) return 0; const from = e.level, qs = e.sessions.flatMap((s, i) => s.ids.map(k => ({ k, part: i + 1, q: db.custom[k] }))).filter(x => x.q); e.level = lv; let n = 0;
+  if (from !== 'cfa1' && lv === 'cfa1') for (const s of e.sessions) if (s.min === s.ids.length * 3) s.min = Math.round(s.ids.length * 1.5); // thời gian đặt theo Level II
+  const l = qs.map(({ k, part, q }) => ({ k, part, topic: topics(lv).some(t => t.id === q.topic) ? q.topic : '', stem: q.stem, options: q.options.map(o => LO(o.text)), los: q.los, ex: LO(q.explanation), why: q.options.map(o => LO(o.why)), v: q.vignette ? { text: LO(q.vignette) } : null }));
+  assignTopics(lv, l); for (const x of l) { const t = x.clash || x.topic; if (t !== db.custom[x.k].topic) n++; db.custom[x.k] = { ...db.custom[x.k], level: lv, topic: t }; }
+  save(); buildBank(); return n;
+}
+function pubRow(e) {
+  const mv = canMove(e), c = e.sessions.reduce((s, x) => s + x.ids.length, 0), web = inWeb(e.id), off = !!ui.off[e.id], id = esc(e.id);
+  const state = off ? `<span class="tag bad">${L('Sẽ gỡ khỏi website', 'Will be removed')}</span>` : pubDiff(e) ? `<span class="tag blue">${L('Sẽ cập nhật', 'Will be updated')}</span>` : web ? `<span class="tag ok">${L('Đang trên website', 'On the website')}</span>` : pubOn(e) ? `<span class="tag blue">${L('Sẽ đăng', 'Will be published')}</span>` : `<span class="tag">${L('Chỉ trên máy này', 'This device only')}</span>`;
+  const info = `<span><b style="overflow-wrap:anywhere">${esc(sesName(e.name))}</b> ${state}<span class="mut sm" style="display:block">${CONFIG.levels[e.level].name}, ${setName(e.set)}, ${c} ${L('câu', 'questions')}${noSol(e) ? `, <b style="color:var(--warnink)">${noSol(e)} ${L('câu thiếu lời giải', 'without a solution')}</b>` : ''}</span>${wrongLevel(e) ? `<span class="sm b" style="display:block;color:var(--warnink)">${L(`Đề này không có tình huống nên có vẻ là Level I. Học viên Level I chưa thấy đề này. Hãy đổi cấp độ rồi đăng.`, `This paper has no cases, so it looks like Level I. Level I students cannot see it. Change the level, then publish.`)}</span>` : ''}</span>`;
+  return `<div class="row wrapx btw" style="padding:14px 18px">${web ? `<div class="grow" style="min-width:220px">${info}</div>` : `<label class="row grow" style="min-width:220px"><input type="checkbox" data-c="pubOn" data-v="${id}" ${pubOn(e) ? 'checked' : ''} style="width:20px;height:20px;flex:none">${info}</label>`}
+    <span class="row wrapx" style="gap:8px">${!mv ? `<span class="mut sm">${e.free ? L('miễn phí', 'free') : L('trả phí', 'paid')}</span>` : `<select class="fld" style="width:auto" data-c="pubLevel" data-v="${id}" aria-label="${L('Cấp độ', 'Level')}">${opt(Object.entries(CONFIG.levels).filter(([k]) => /^cfa/.test(k)).map(([k, l]) => [k, l.name]), e.level)}</select><select class="fld" style="width:auto" data-c="pubSet" data-v="${id}" aria-label="${L('Phần đề', 'Set')}">${setOpts(e.set)}</select><select class="fld" style="width:auto" data-c="pubFree" data-v="${id}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['', L('Học viên đã mua', 'Buyers')], ['1', L('Miễn phí', 'Free')]], e.free ? '1' : '')}</select>`}${web ? `<button class="btn s ${off ? '' : 'dan'}" data-a="pubOff" data-v="${id}">${off ? L('Giữ lại', 'Keep') : L('Gỡ khỏi web', 'Take down')}</button>` : `<button class="btn ic dan" data-a="exDel" data-v="${id}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(e.name)}">${ico('trash-2')}</button>`}</span></div>`;
+}
 function aPublish() {
   if (!SITE.publicKey) return aBilling();
   if (!KEYPAIR) return keyBox();
-  const l = pubList(), n = l.filter(pubOn).length;
-  return `<div class="card"><h2>${L('Đăng đề lên website', 'Publish papers')}</h2><p class="mut mt1" style="max-width:70ch">${L('Đề bạn nhập chỉ nằm trên máy này cho tới khi được đăng. Tick những đề muốn có trên website rồi bấm đăng. Đề bỏ tick sẽ không còn trên website.', 'Imported papers stay on this device until published. Tick the papers you want on the site, then publish. Unticked papers are removed from the site.')}</p>
-    <div class="row wrapx mt2"><button class="btn" data-a="go" data-v="import">${ico('upload')}${L('Nhập một hoặc nhiều đề', 'Import papers')}</button><button class="btn pri" data-a="pubGo" ${l.length && GHTOKEN && !PUBBUSY ? '' : 'disabled'}>${ico('upload')}${L(`Đăng lên website (${n} đề)`, `Publish to the site (${n})`)}</button></div><p id="ghs" class="sm b mt1" role="status" style="color:var(--blueink)"></p>
+  const l = pubList(), add = l.filter(willPub).length, off = l.filter(e => ui.off[e.id]).length, mod = l.filter(e => !ui.off[e.id] && pubDiff(e)).length;
+  return `<div class="card"><h2>${L('Đăng đề lên website', 'Publish papers')}</h2><p class="mut mt1" style="max-width:70ch">${L('Nhập và đăng bao nhiêu đề cũng được. Đăng đề mới không ảnh hưởng đề đang có; đề chỉ bị gỡ khi bạn bấm <b>Gỡ khỏi web</b>.', 'Import and publish as many papers as you like. Publishing never affects papers already on the site; a paper is removed only when you press <b>Take down</b>.')}</p>
+    ${PUB.err ? `<p class="note warn mt2">${L('Chưa tải được danh sách đề đang có trên website. Kiểm tra mạng rồi tải lại trang. Đăng lúc này vẫn an toàn, đề cũ được giữ nguyên.', 'The list of papers on the site could not be loaded. Check your connection and reload. Publishing is still safe: existing papers are kept.')}</p>` : ''}
+    <p class="b mt2">${L(`Website đang có ${PUB.exams.length} đề. Lần đăng này: thêm ${add} đề${mod ? `, cập nhật ${mod} đề` : ''}${off ? `, gỡ ${off} đề` : ''}.`, `The site has ${PUB.exams.length} papers. This time: add ${add}${mod ? `, update ${mod}` : ''}${off ? `, remove ${off}` : ''}.`)}</p>
+    <div class="row wrapx mt2"><button class="btn" data-a="go" data-v="import">${ico('upload')}${L('Nhập một hoặc nhiều đề', 'Import papers')}</button><button class="btn pri" data-a="pubGo" ${l.length && GHTOKEN && !PUBBUSY ? '' : 'disabled'}>${ico('upload')}${add ? L(`Đăng ${add} đề mới lên website`, `Publish ${add} new`) : L('Cập nhật website', 'Update the site')}</button></div><p id="ghs" class="sm b mt1" role="status" style="color:var(--blueink)"></p>
     <details class="sm mt1"><summary>${L('Cách khác: tự tải file lên GitHub', 'Other way: upload the file yourself')}</summary><div class="row wrapx mt1"><button class="btn s" data-a="pubSave" ${l.length ? '' : 'disabled'}>${ico('download')}${L('Tải papers.json', 'Download papers.json')}</button><a class="btn s" target="_blank" rel="noopener" href="https://github.com/nguyenhgminh0912-afk/passmedu/upload/main">${L('Mở trang tải lên GitHub', 'Open GitHub upload')}</a></div></details></div>${ghSetup()}
-  <div class="card list mt2">${l.map(e => { const c = e.sessions.reduce((s, x) => s + x.ids.length, 0), p = PUB.exams.some(x => x.id === e.id); return `<div class="row wrapx btw" style="padding:14px 18px"><label class="row grow" style="min-width:220px"><input type="checkbox" data-c="pubOn" data-v="${esc(e.id)}" ${pubOn(e) ? 'checked' : ''} style="width:20px;height:20px;flex:none"><span><b style="overflow-wrap:anywhere">${esc(sesName(e.name))}</b><span class="mut sm" style="display:block">${CONFIG.levels[e.level].name}, ${c} ${L('câu', 'questions')}, ${p ? L('đang có trên website', 'on the website') : L('chưa đăng', 'not published')}${noSol(e) ? `, <b style="color:var(--warnink)">${noSol(e)} ${L('câu thiếu lời giải', 'without a solution')}</b>` : ''}</span></span></label>
-    ${e.pub ? `<span class="mut sm">${setName(e.set)}, ${e.free ? L('miễn phí', 'free') : L('trả phí', 'paid')}</span>` : `<span class="row wrapx" style="gap:8px"><select class="fld" style="width:auto" data-c="pubSet" data-v="${esc(e.id)}" aria-label="${L('Phần đề', 'Set')}">${setOpts(e.set)}</select><select class="fld" style="width:auto" data-c="pubFree" data-v="${esc(e.id)}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['', L('Học viên đã mua', 'Buyers')], ['1', L('Miễn phí', 'Free')]], e.free ? '1' : '')}</select><button class="btn ic dan" data-a="exDel" data-v="${esc(e.id)}" aria-label="${L('Xóa đề', 'Delete paper')} ${esc(e.name)}">${ico('trash-2')}</button></span>`}</div>`; }).join('') || `<p class="mut" style="padding:22px 18px">${L('Chưa có đề nào. Bấm Nhập đề mới để bắt đầu.', 'No papers yet. Import one to begin.')}</p>`}</div>`;
-}
-async function buildPapers() {
-  const exams = [];
-  for (const e of pubList().filter(pubOn)) {
-    const raw = PUB.exams.find(x => x.id === e.id);
-    if (e.pub) { const { pub, shared, ...x } = raw; exams.push(x); continue; }
-    const qs = e.sessions.flatMap(s => s.ids).map(id => db.custom[id]).filter(Boolean).map(({ owner, shared, file, page, exam, is_free, required_plan, level, set, ...q }) => q);
-    const x = { id: e.id, name: e.name, level: e.level, set: e.set || '', free: !!e.free, sessions: e.sessions, breakMin: e.breakMin || 0, ts: e.ts };
-    if (e.free) x.q = qs; else x.enc = await sealQs(qs, SETKEYS[`${e.level}:${setId(e)}`]);
-    exams.push(x);
-  }
-  return { v: 1, exams };
+  <div class="card list mt2">${l.map(pubRow).join('') || `<p class="mut" style="padding:22px 18px">${L('Chưa có đề nào. Bấm Nhập đề mới để bắt đầu.', 'No papers yet. Import one to begin.')}</p>`}</div>`;
 }
 Object.assign(S, {
   async ghSave(d, f) {
@@ -119,22 +181,34 @@ Object.assign(S, {
 Object.assign(A, {
   yDrill(v) { const [y, id] = v.split('|'); needLogin(() => { const l = shuffle(yearQs(y).filter(q => q.topic === id)).slice(0, 15); startPractice(l, 'tutor', `${setName(y)}, ${topicOf('cfa1', id).name}`); }); },
   ghOff() { LS.del('pm2_gh'); GHTOKEN = ''; render(); toast(L('Đã ngắt kết nối trên máy này. Muốn hủy hẳn, xóa token trong GitHub.', 'Disconnected on this device. To revoke it fully, delete the token on GitHub.')); },
+  pubOff(v) { ui.off[v] = !ui.off[v]; render(); },
   async pubGo() {
-    if (!isAdmin() || !KEYPAIR || !GHTOKEN || PUBBUSY) return; PUBBUSY = true; const btn = $('[data-a=pubGo]'); if (btn) btn.disabled = true;
-    const end = () => { PUBBUSY = false; const b = $('[data-a=pubGo]'); if (b) b.disabled = false; };
-    try {
-      ghState(L('Đang kiểm tra những đề đang có trên website…', 'Checking what is on the site…'));
-      const f = (await (await gh('?ref=main')).json()).find(x => x.name === 'papers.json'), now = f ? (await (await gh('papers.json?ref=main', { headers: { Accept: 'application/vnd.github.raw+json' } })).json()).exams || [] : [];
-      const P = await buildPapers(), gone = now.filter(e => !P.exams.some(x => x.id === e.id));
-      const run = async () => { PUBBUSY = true; try { await sendPapers(P, f?.sha); } catch (e) { ghState(e.message); } end(); };
-      if (!gone.length) return await run();
-      end(); ghState(''); ask(L('Gỡ đề khỏi website?', 'Remove papers from the site?'), L(`Lần đăng này sẽ gỡ: <b>${gone.map(e => esc(e.name)).join(', ')}</b>. Học viên đã mua sẽ không mở được nữa. Muốn giữ, hãy quay lại và tick những đề đó.`, `This will remove: <b>${gone.map(e => esc(e.name)).join(', ')}</b>. Buyers will lose access. To keep them, go back and tick them.`), L('Gỡ và đăng', 'Remove and publish'), () => { closeModal(); run(); }, true);
-    } catch (e) { ghState(e.message); end(); }
+    if (!isAdmin() || !KEYPAIR || !GHTOKEN || PUBBUSY) return;
+    const off = { ...ui.off }, gone = PUB.exams.filter(e => off[e.id]);
+    const run = async () => {
+      if (PUBBUSY) return; PUBBUSY = true; const btn = $('[data-a=pubGo]'); if (btn) btn.disabled = true;
+      try {
+        const { out, skip } = await localPapers(), r = await pushPapers(out, off); if (skip.length) toast(L(`Chưa đăng vì thiếu câu hỏi trên máy này: ${skip.join(', ')}. Hãy nhập lại đề đó.`, `Not published, questions are missing on this device: ${skip.join(', ')}. Import them again.`));
+        if (r.same) { await loadPapers(); ui.pub = {}; if (parts()[1] === 'publish') render(); ghState(L(`Website đã có đủ ${r.n} đề, không có gì mới để đăng.`, `The site already has all ${r.n} papers.`)); } else await waitSite(r);
+      } catch (e) { console.warn(e); ghState(e.message); }
+      PUBBUSY = false; const b = $('[data-a=pubGo]'); if (b) b.disabled = false;
+    };
+    if (!gone.length) return run();
+    ask(L(`Gỡ ${gone.length} đề khỏi website?`, `Remove ${gone.length} papers from the site?`), `${L(`Sẽ gỡ: <b>${gone.map(e => esc(e.name)).join(', ')}</b>. Học viên đã mua sẽ không mở được nữa.`, `This removes: <b>${gone.map(e => esc(e.name)).join(', ')}</b>. Buyers will lose access.`)}${gone.length >= PUB.exams.length ? ` <b>${L('Website sẽ không còn đề nào ngoài đề đăng mới lần này.', 'The site will have no papers except those added now.')}</b>` : ''}`, L('Gỡ và đăng', 'Remove and publish'), () => { closeModal(); run(); }, true);
   },
-  async pubSave() { if (!isAdmin() || !KEYPAIR) return; const p = await buildPapers(); download('papers.json', JSON.stringify(p), 'application/json'); toast(L('Đã tải papers.json. Đưa file này lên GitHub để học viên thấy đề.', 'papers.json downloaded. Upload it to GitHub to publish.')); }
+  async pubSave() { // một file có đủ nội dung, dùng khi không nối được GitHub
+    if (!isAdmin() || !KEYPAIR) return;
+    try {
+      if (PUB.err) throw Error(L('Chưa tải được danh sách đề đang có trên website. Hãy tải lại trang rồi thử lại.', 'The list on the site could not be loaded. Reload and try again.'));
+      const { out } = await localPapers(), exams = [], full = async (x, b) => { const { f, h, ...r } = x; return { ...r, ...(b.enc ? { enc: b.enc } : { q: b.q }) }; };
+      for (const { pub, shared, ...x } of PUB.exams) if (!ui.off[x.id] && !out.has(x.id)) exams.push(await full(x, await paperBody(x)));
+      for (const m of out.values()) exams.push(await full(m.x, JSON.parse(await m.body())));
+      download('papers.json', JSON.stringify({ v: 1, exams }), 'application/json'); toast(L('Đã tải papers.json. Đưa file này lên GitHub để học viên thấy đề.', 'papers.json downloaded. Upload it to GitHub to publish.'));
+    } catch (e) { toast(e.message); }
+  }
 });
 Object.assign(C, {
   pubOn(e) { ui.pub[e.dataset.v] = e.checked; render(); },
-  pubSet(e) { const x = db.exams.find(y => y.id === e.dataset.v); x.set = e.value; save(); render(); },
-  pubFree(e) { const x = db.exams.find(y => y.id === e.dataset.v); x.free = !!e.value; for (const id of x.sessions.flatMap(s => s.ids)) if (db.custom[id]) db.custom[id].is_free = x.free; save(); buildBank(); render(); }
-});
+  async pubLevel(e) { const v = e.dataset.v, n = await moveLevel(v, e.value); ui.pub[v] ??= inWeb(v); render(); toast(L(`Đã đổi cấp độ${n ? ` và chỉnh lại môn của ${n} câu theo nội dung` : ''}. Bấm nút đăng để website cập nhật.`, `Level changed${n ? `, and ${n} Topics corrected` : ''}. Publish to update the site.`)); },
+  pubSet(e) { const x = localExam(e.dataset.v); if (!x) return; x.set = e.value; save(); buildBank(); render(); },
+  pubFree(e) { const x = localExam(e.dataset.v); if (!x) return; x.free = !!e.value; for (const id of x.sessions.flatMap(s => s.ids)) if (db.custom[id]) db.custom[id].is_free = x.free; save(); buildBank(); render(); }});

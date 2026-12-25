@@ -26,8 +26,8 @@ async function bulkRead(groups, level) {
   for (const x of add) {
     if (!BQ.includes(x)) continue; x.st = 'read'; paint();
     try {
-      const st = () => {}, r = x.files.length === 2 ? await readTwo(x.files, level, st) : await readAny(x.files[0], level, st), keep = IM;
-      try { finish(r, level, x.files[0], x.files[0].name); x.im = IM; } finally { IM = keep; }
+      const st = () => {}, { r, level: lv } = await readFit(async v => x.files.length === 2 ? readTwo(x.files, v, st) : readAny(x.files[0], v, st), level), keep = IM; x.level = lv;
+      try { finish(r, lv, x.files[0], x.files[0].name); x.im = IM; } finally { IM = keep; }
       x.im.name = x.name; x.im.bulk = x.id; x.st = 'ok'; x.on = !bulkDup(x);
     } catch (e) { console.warn(e); x.st = 'bad'; x.err = e.message; }
     await new Promise(r => setTimeout(r)); paint();
@@ -39,7 +39,7 @@ function bulkRow(x, i) {
   if (x.st !== 'ok') return `<div class="bq"><span></span><div class="grow"><b style="overflow-wrap:anywhere">${esc(x.name)}</b><p class="sm ${x.st === 'bad' ? 'err' : 'mut'}">${x.st === 'bad' ? esc(x.err) : x.st === 'read' ? L('Đang đọc…', 'Reading…') : L('Đang chờ', 'Waiting')}</p></div>${del}</div>`;
   const m = x.im, bad = bulkBad(x), tq = bulkAsk(x), no = m.qs.filter(q => !exOf(q)).length, dup = bulkDup(x), nx = BQ[i + 1], join = !m.two && nx?.st === 'ok' && !nx.im.two && nx.level === x.level;
   return `<div class="bq"><input type="checkbox" data-c="bqOn" data-v="${x.id}" ${x.on && bulkOk(x) ? 'checked' : ''} ${bulkOk(x) ? '' : 'disabled'} aria-label="${L('Chọn đề', 'Select')} ${esc(m.name)}">
-    <div class="grow"><input class="fld" value="${esc(m.name)}" data-i="bqName" data-v="${x.id}" aria-label="${L('Tên đề', 'Name')}"><p class="sm mut mt1">${m.qs.length} ${L('câu', 'questions')}, ${m.two ? L('hai phiên', 'two sessions') : L('một phiên', 'one session')}, ${m.min} ${L('phút mỗi phiên', 'minutes each')}</p>
+    <div class="grow"><input class="fld" value="${esc(m.name)}" data-i="bqName" data-v="${x.id}" aria-label="${L('Tên đề', 'Name')}"><p class="sm mut mt1">${CONFIG.levels[m.level].name}, ${m.qs.length} ${L('câu', 'questions')}, ${m.two ? L('hai phiên', 'two sessions') : L('một phiên', 'one session')}, ${m.min} ${L('phút mỗi phiên', 'minutes each')}</p>
       <p class="row wrapx mt1" style="gap:6px">${bad || !m.qs.length ? `<span class="tag bad">${L(`${bad} câu cần sửa`, `${bad} to fix`)}</span>` : tq ? '' : `<span class="tag ok">${L('Sẵn sàng', 'Ready')}</span>`}${tq ? `<span class="tag warn">${L(`${tq} câu cần xác nhận môn`, `${tq} Topics to confirm`)}</span>` : ''}${no ? `<span class="tag warn">${L(`${no} câu thiếu lời giải`, `${no} without a solution`)}</span>` : ''}${dup ? `<span class="tag warn">${L('Trùng tên với đề đã có', 'Same name as an existing paper')}</span>` : ''}</p></div>
     <div class="row wrapx bqs"><select class="fld" data-c="bqSet" data-v="${x.id}" aria-label="${L('Phần đề', 'Set')}">${setOpts(m.set)}</select><select class="fld" data-c="bqAud" data-v="${x.id}" aria-label="${L('Ai được làm', 'Who can take it')}">${opt([['pro', L('Học viên đã mua', 'Buyers')], ['free', L('Miễn phí', 'Free')]], x.aud)}</select><button type="button" class="btn s ${bad || tq ? 'pri' : ''}" data-a="bqEdit" data-v="${x.id}">${bad ? L('Sửa câu lỗi', 'Fix') : tq ? L('Xác nhận môn', 'Confirm Topics') : L('Xem lại', 'Check')}</button>${join ? `<button type="button" class="btn s" data-a="bqJoin" data-v="${x.id}">${L('Ghép với đề dưới', 'Join with next')}</button>` : ''}${del}</div></div>`;
 }
@@ -74,7 +74,8 @@ Object.assign(S, {
     for (const x of l) {
       const m = x.im, file = m.file; let id; IM = m;
       try { id = saveExam({ name: m.name, min: m.min, first: m.first, set: m.set, aud: x.aud, showSrc: m.showSrc }); } finally { IM = null; }
-      if (!id) { stop = L(`Trình duyệt đã hết chỗ sau ${n} đề. Hãy đăng các đề đã lưu, xóa bớt đề cũ trên máy này rồi lưu tiếp.`, `Browser storage is full after ${n} papers. Publish the saved ones, delete old papers on this device, then continue.`); break; }
+      if (id && !await Store.flush()) { dropExam(id); id = null; }
+      if (!id) { stop = L(`Máy đã hết chỗ sau ${n} đề. Các đề đó đã lưu xong. Hãy dọn bớt ổ đĩa rồi lưu tiếp phần còn lại.`, `This device ran out of space after ${n} papers, which are saved. Free some disk space, then continue.`); break; }
       if (file) try { await Files.put(id, file); } catch (e) { const ex = db.exams.find(z => z.id === id); ex.file = null; ex.showSrc = false; for (const k in db.custom) if (db.custom[k].exam === id) delete db.custom[k].file; save(); }
       if (by === 'pub') ui.pub[id] = true; BQ = BQ.filter(z => z !== x); n++;
     }
