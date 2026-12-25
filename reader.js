@@ -118,12 +118,14 @@ function mcHeads(out) {
     const n = i + (d ?? 1); l.t = 'Question ' + n; l.cells = []; l.unsure = off[i] !== n - i;
   });
 }
+// Bộ nhận dạng chỉ đọc chữ Latinh không dấu: trả lại dấu cho các tiêu đề tiếng Việt ở đầu dòng
+const viHead = t => t.replace(/^\W{0,2}C[\p{L}4]u\s*(?=\d{1,3}\b)/iu, 'Câu ').replace(/^\W{0,2}[DĐPBÐ][aáàâäãé4]p\s*[aáàâäãé4]n(?=\W|$)/iu, 'Đáp án').replace(/^\W{0,2}Gi[\p{L}]{1,2}i\s*th[\p{L}]{1,2}ch(?=\W|$)/iu, 'Giải thích').replace(/^\W{0,2}L[\p{L}]{1,2}i\s*gi[\p{L}]{1,2}i(?=\W|$)/iu, 'Lời giải');
 function ocrLine(l, S_, p, H) {
   let ws = l.words.filter(w => w.text.trim() && (w.confidence > 20 || /[\p{L}\d]{2}|^[A-F][.)]$/u.test(w.text))); if (!ws.length) return null;
   const at = ws.findIndex(w => /^[A-F][.)]/.test(w.text)); if (at > 0 && at < 3 && ws.slice(0, at).every(w => /^[^\p{L}\d]*[O0oQC©®@]?[^\p{L}\d]*$/u.test(w.text))) ws = ws.slice(at); // bỏ ô tròn đứng trước phương án
   const h = Math.min(30, ws.map(w => w.bbox.y1 - w.bbox.y0).sort((a, b) => a - b)[ws.length >> 1] / S_), cells = [];
   for (const w of ws) { const x0 = w.bbox.x0 / S_, x1 = w.bbox.x1 / S_, c = cells.at(-1); if (c && x0 - c.x1 < h * 2) { c.t += ' ' + w.text; c.x1 = x1; } else cells.push({ t: w.text, x0, x1 }); }
-  const t = fixChars(ws.map(w => w.text).join(' ').replace(/[|¦]/g, 'I').replace(/^([A-F])[,;](?=\s)/, '$1.')); return t && { t, p, y: Math.max(...ws.map(w => w.bbox.y1)) / S_, h, x0: cells[0].x0, x1: cells.at(-1).x1, cells, H, ocr: true };
+  const t = viHead(fixChars(ws.map(w => w.text).join(' ').replace(/[|¦]/g, 'I').replace(/^([A-F])[,;](?=\s)/, '$1.'))); return t && { t, p, y: Math.max(...ws.map(w => w.bbox.y1)) / S_, h, x0: cells[0].x0, x1: cells.at(-1).x1, cells, H, ocr: true };
 }
 
 /* Một số PDF làm mất chữ ghép fi, ff, fl. Chữ đúng được suy ra từ các từ thường gặp. */
