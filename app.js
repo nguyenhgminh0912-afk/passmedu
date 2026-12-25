@@ -698,7 +698,7 @@ addEventListener('hashchange', () => { if (parts()[0] !== 'exam' && X.s) { X.sav
 async function boot() {
   try {
     const r = await fetch('questions.json'); if (!r.ok) throw Error('HTTP ' + r.status);
-    DATA = await r.json(); for (const k in DATA.topics) DATA.topics[k].push({ id: 'other', name: 'Chưa phân loại', weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] }); patchTopics(); await loadSite(); await initDB(); await loadPapers(); render(); toTop(); if (new URLSearchParams(location.search).get('thu')) { history.replaceState(null, '', location.pathname + location.hash); A.demoRoom(); }
+    DATA = await r.json(); for (const k in DATA.topics) DATA.topics[k].push({ id: 'other', name: 'Chưa phân loại', weight: [0, 0], notes: { vi: [], en: [] }, formulas: [] }); patchTopics(); await loadSite(); await initDB(); await Promise.all([loadPapers(), loadShelves()]); render(); toTop(); if (new URLSearchParams(location.search).get('thu')) { history.replaceState(null, '', location.pathname + location.hash); A.demoRoom(); }
   } catch (e) {
     console.error(e);
     $('#app').innerHTML = '<p style="padding:60px 20px;text-align:center">Không tải được dữ liệu câu hỏi. Hãy kiểm tra mạng rồi tải lại trang. Nếu bạn mở file trực tiếp từ máy, hãy dùng địa chỉ web thay vì mở file.</p>';

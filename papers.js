@@ -5,7 +5,13 @@
    3. Mã kích hoạt của học viên mang theo khóa của đúng những phần đã mua. */
 
 const YEARS = ['2027', '2026', '2025', '2024', '2023'];
-const setName = s => (YEARS.includes(s) ? L(`Đề ${s}`, `${s} papers`) : L('Đề bổ sung', 'Extra papers'));
+/* Tên các ngăn đề do quản trị viên đặt, nằm trong shelves.json: { names: { "cfa1:2026": "..." } }. Chỉ là tên hiển thị, không đổi gói hay khóa mở đề. */
+let SHELF = {};
+const cleanShelf = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([k, v]) => [k, String(v ?? '').replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40)]).filter(([, v]) => v));
+const shelfDef = v => (v === 'free' ? L('Miễn phí', 'Free') : v === 'sys' ? 'PassM' : v);
+const shelfName = (lv, v) => SHELF[`${lv}:${v}`] || shelfDef(v);
+async function loadShelves() { try { const r = await fetch('shelves.json?t=' + Math.floor(Date.now() / 3e4), { cache: 'no-cache' }); if (r.ok) SHELF = cleanShelf((await r.json()).names); } catch (e) { console.warn('shelves.json', e); } }
+const setName = s => (YEARS.includes(s) ? SHELF['cfa1:' + s] || L(`Đề ${s}`, `${s} papers`) : L('Đề bổ sung', 'Extra papers'));
 const setId = e => (YEARS.includes(e.set) ? e.set : 'extra');
 const setScope = e => (YEARS.includes(e.set) ? 'y' + e.set : 'mock');
 const scopeIn = (p, s) => s === 'any' || p.scope.includes(s) || (p.scope.includes('years') && /^y\d/.test(s));
@@ -153,6 +159,15 @@ async function moveLevel(id, lv) {
   assignTopics(lv, l); for (const x of l) { const t = x.clash || x.topic; if (t !== db.custom[x.k].topic) n++; db.custom[x.k] = { ...db.custom[x.k], level: lv, topic: t }; }
   save(); buildBank(); return n;
 }
+// Gửi tên ngăn của một cấp độ lên GitHub, giữ nguyên tên ở các cấp độ khác
+async function pushShelves(lv, mine) {
+  for (let tryNo = 0; ; tryNo++) {
+    let sha, now = {};
+    try { const j = await ghJson('shelves.json?ref=main'); sha = j.sha; now = cleanShelf(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g, '')), x => x.charCodeAt(0)))).names); } catch (e) { if (e.status !== 404) throw e; }
+    const names = { ...Object.fromEntries(Object.entries(now).filter(([k]) => !k.startsWith(lv + ':'))), ...mine }, u8 = new TextEncoder().encode(JSON.stringify({ v: 1, names }, null, 2));
+    try { await gh('shelves.json', { method: 'PUT', body: JSON.stringify({ message: 'Rename paper shelves', content: btoa(String.fromCharCode(...u8)), branch: 'main', ...(sha ? { sha } : {}) }) }); return names; } catch (e) { if (e.status !== 409 || tryNo >= 2) throw e; }
+  }
+}
 const shownName = (e, name) => sesName(examTitle({ ...e, name }));
 function pubRow(e) {
   const mv = canMove(e), c = e.sessions.reduce((s, x) => s + x.ids.length, 0), web = inWeb(e.id), off = !!ui.off[e.id], id = esc(e.id);
@@ -181,6 +196,13 @@ Object.assign(S, {
     const e = localExam(v); if (!e) return err(f, L('Chưa mở được đề này trên máy. Hãy tải lại trang rồi thử lại.', 'This paper could not be opened here. Reload and try again.'));
     e.name = name; if (!save()) return; buildBank(); closeModal(); render(); toast(inWeb(v) ? L('Đã đổi tên. Bấm Cập nhật website để học viên thấy tên mới.', 'Renamed. Press Update the site so students see it.') : L('Đã đổi tên đề.', 'Paper renamed.'));
   },
+  async shelfNames(d, f) {
+    if (!isAdmin() || !GHTOKEN) return; const lv = f.dataset.v, all = Object.keys(d), mine = cleanShelf(Object.fromEntries(all.map(v => [`${lv}:${v}`, d[v]]))), show = all.map(v => (mine[`${lv}:${v}`] || shelfDef(v)).toLowerCase());
+    for (const v of all) if (mine[`${lv}:${v}`] === shelfDef(v)) delete mine[`${lv}:${v}`];
+    if (new Set(show).size < show.length) return err(f, L('Hai ngăn đang trùng tên. Hãy đặt tên khác nhau.', 'Two shelves have the same name.'));
+    err(f, ''); try { SHELF = await pushShelves(lv, mine); } catch (e) { return err(f, e.message); }
+    closeModal(); render(); toast(L('Đã đổi tên. Học viên sẽ thấy tên mới sau khoảng một phút.', 'Renamed. Students will see it in about a minute.'));
+  },
   async ghSave(d, f) {
     if (!isAdmin() || !KEYPAIR) return; const tk = d.tk.trim(); if (!tk) return err(f, L('Hãy dán token.', 'Paste the token.')); err(f, L('Đang kiểm tra…', 'Checking…'));
     try { const r = await gh('?ref=main', {}, tk); await r.json(); } catch (e) { return err(f, e.message); }
@@ -190,6 +212,11 @@ Object.assign(S, {
 Object.assign(A, {
   yDrill(v) { const [y, id] = v.split('|'); needLogin(() => { const l = shuffle(yearQs(y).filter(q => q.topic === id)).slice(0, 15); startPractice(l, 'tutor', `${setName(y)}, ${topicOf('cfa1', id).name}`); }); },
   ghOff() { LS.del('pm2_gh'); GHTOKEN = ''; render(); toast(L('Đã ngắt kết nối trên máy này. Muốn hủy hẳn, xóa token trong GitHub.', 'Disconnected on this device. To revoke it fully, delete the token on GitHub.')); },
+  shelfEdit() {
+    if (!isAdmin()) return; const lv = ui.level, vs = ['free', ...(lv === 'cfa1' ? YEARS : []), 'sys'];
+    modal(`${mhead(L('Đổi tên ngăn đề', 'Rename shelves'))}${GHTOKEN ? `<form data-s="shelfNames" data-v="${lv}" class="stack" novalidate><p class="mut sm">${L('Để trống thì dùng tên gốc. Đổi tên không ảnh hưởng đề, gói bán hay quyền mở của học viên.', 'Leave blank for the default. Renaming does not affect papers, plans or access.')}</p>${vs.map(v => `<div class="mx-rn"><label for="sn-${v}">${shelfDef(v)}</label><input id="sn-${v}" name="${v}" class="fld" maxlength="40" autocomplete="off" value="${esc(SHELF[`${lv}:${v}`] || '')}" placeholder="${shelfDef(v)}"></div>`).join('')}<p class="err" role="alert"></p><button class="btn pri full">${L('Lưu và cập nhật website', 'Save and update the site')}</button></form>` : `<p>${L('Để đổi tên cho mọi học viên, hãy chọn file khóa và nối GitHub ở trang Đăng đề trước, rồi quay lại đây.', 'To rename for everyone, first choose your key file and connect GitHub on the Publish page, then come back.')}</p><button class="btn pri full mt3" data-a="shelfKey">${L('Mở trang Đăng đề', 'Open the Publish page')}</button>`}`);
+  },
+  shelfKey() { closeModal(); go('admin/publish'); },
   pubName(v) {
     const e = pubList().find(x => x.id === v); if (!isAdmin() || !e || !canMove(e)) return;
     modal(`${mhead(L('Đổi tên đề', 'Rename paper'))}<form data-s="pubName" data-v="${esc(v)}" class="stack" novalidate><div><label class="lab" for="pn-n">${L('Tên đề', 'Name')}</label><input id="pn-n" name="name" class="fld" maxlength="150" autocomplete="off" value="${esc(e.name)}" data-i="pubName" data-v="${esc(v)}"></div><p class="mut sm">${L('Học viên sẽ thấy:', 'Students will see:')} <b id="pn-p" style="overflow-wrap:anywhere">${esc(shownName(e, e.name))}</b></p><p class="mut sm">${L('Tên hiện đúng như bạn gõ. Đề chia hai file thì giữ chữ <b>Session 1</b>, <b>Session 2</b> trong tên để web ghép thành một đề.', 'The name appears exactly as typed. If a paper is split into two files, keep <b>Session 1</b> and <b>Session 2</b> in the names so they are paired.')}</p><p class="err" role="alert"></p><button class="btn pri full">${L('Lưu tên', 'Save name')}</button></form>`);
