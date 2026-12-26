@@ -261,3 +261,27 @@ div.ddc{min-height:260px;padding:22px}div.ddc b{font-size:1.45rem}
 @media(max-width:1000px){.im-g{grid-template-columns:minmax(0,1fr)}.im-s{position:static}.im-ts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.im-ts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.im-t{padding:11px 12px}.im-t b{font-size:1.4rem}.im-st li{font-size:.82rem;gap:6px}.up-f{flex-wrap:wrap}.up-f .grow{flex:1 1 calc(100% - 40px)}.up-f .fld{flex:1}.im-all{width:100%}}
 .btn.pri[aria-busy=true]:disabled{background:var(--blue);border-color:var(--blue)}
+
+/* ---------- Màn hình làm câu Practice Pack: gọn, thấy trọn câu và đáp án ---------- */
+.pr-t{display:none}
+html:has(.prun) .a-news{display:none}
+html:has(.prun) .fab{width:44px;height:44px;padding:0;justify-content:center;font-size:0;gap:0}html:has(.prun) .fab.fb{bottom:70px}
+main.wrap:has(.prun){padding-top:18px;padding-bottom:40px}
+.prun{grid-template-columns:minmax(0,1fr) 262px;gap:16px}
+.pr-h{margin-bottom:10px}.pr-h .grow{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}.pr-h h2{font-size:1.2rem}.pr-h .sm b{color:var(--ink)}.pr-h #pclk{font-size:1.02rem}
+.prun .btn.s{min-height:36px;padding:4px 13px}
+.prun .qcard{padding:16px 22px 0}
+.pr-m{align-items:flex-start;margin-bottom:10px;font-size:.88rem}.pr-m>.row{flex:1;min-width:0}.pr-m .tag{font-size:.75rem;padding:1px 8px}.pr-m .sm{font-size:.84rem}
+.prun .vig{padding:12px 16px;margin-bottom:12px;font-size:.96rem;line-height:1.6}
+.prun .stem{font-size:1.02rem;line-height:1.58;margin-bottom:10px}
+.prun .opt{padding:8px 12px;margin-top:7px;line-height:1.5;gap:11px;font-size:.97rem}.prun .opt .k{width:24px;height:24px;font-size:.82rem}
+.prun [aria-live] .mt3{margin-top:14px;font-size:1rem!important}.prun .ex{margin-top:10px;padding-top:12px}.prun .wy{padding:10px 14px;margin-top:8px;font-size:.94rem}.prun .ex p{line-height:1.6}
+.prun .qnav{position:sticky;bottom:0;z-index:2;background:var(--card);margin:14px -22px 0;padding:10px 22px}.prun .qnav .btn{min-height:42px;padding:6px 18px}
+.prun .rv-side .card{padding:14px}
+.prun .qg{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;max-height:min(330px,calc(100dvh - 330px));min-height:80px;overflow-y:auto;padding:4px;margin:8px -4px 0;scrollbar-width:thin}.prun .qg button{height:32px;font-size:.8rem;border-radius:4px}
+.prun .qk{margin-top:9px;gap:4px 12px;font-size:.8rem}
+@media(max-width:1000px){.prun{grid-template-columns:minmax(0,1fr);gap:10px}.prun .rv-side{order:-1}.prun .rv-side .card{padding:10px 14px}.pr-t{display:inline;margin-left:auto;margin-right:12px}
+  .prun .rv-side:not(.open) .qg,.prun .rv-side:not(.open) .qk{display:none}.prun .qg{grid-template-columns:repeat(auto-fill,minmax(40px,1fr));max-height:230px}.prun .qg button{height:40px}
+  html:has(.prun) .fab{bottom:72px}html:has(.prun) .fab.fb{bottom:124px}}
+@media(max-width:760px){html:has(.prun) .fab{display:none}}
+@media(max-width:760px){.prun .qcard{padding:12px 14px 0}.prun .qnav{margin:12px -14px 0;padding:9px 14px}.prun .opt{padding:9px 10px}.prun .pr-m [data-a=bm]{width:40px;height:40px;min-height:0;padding:0;font-size:0;gap:0;flex:none}}
